@@ -1,0 +1,41 @@
+# Feather Music 0.14 · Debian x86-64
+
+Execute os comandos no diretório do programa. Se o ZIP perder as permissões, use `chmod +x feather Iniciar.sh`.
+
+- `./feather` abre a biblioteca. Digite o número de uma playlist ou / seguido da busca. Enter fecha o menu. O comando sair apaga as credenciais locais.
+- `./feather --connect` registra o dispositivo temporariamente e o desconecta ao receber a confirmação.
+- `./feather --online` mantém o Spotify Connect disponível até você clicar em Desconectar. Mantenha o terminal e a aba abertos. O Feather só solicita reprodução após um clique em Tocar a partir daqui.
+- `./feather --medir PID` mede um processo Feather existente por três intervalos de dez segundos no Linux. Consulte os identificadores com `ps -C feather -o pid,etime,args`.
+- `./feather --logout` apaga os logins locais. Feche sessões abertas antes.
+
+No modo online, o Debian mostra métricas na aba e no terminal a cada sinal de presença (aproximadamente 30 segundos, sujeito às restrições do navegador). A memória PSS distribui páginas compartilhadas entre os processos. A CPU é calculada pela variação dos tempos de execução no intervalo. 100% representa um núcleo lógico. Quando processos mudam, a CPU parcial inclui apenas aqueles presentes nas duas amostras. A variação do Brave soma todas as abas e extensões e pode ser negativa. A primeira amostra começa antes de abrir a aba do Connect. O modo --medir começa na abertura do medidor.
+
+As credenciais são opcionais e ficam no cofre do sistema. Nunca compartilhe tokens, códigos ou URLs de autenticação. A biblioteca e o Connect usam permissões separadas. Para compilar com Rust e Cargo, use `cargo build --release --locked`. O executável incluído é para Debian x86-64. O Windows não foi testado.
+
+Na aba online, a faixa, a capa e o artista aparecem quando o SDK informa uma música ativa neste dispositivo. Pausar fica disponível durante a reprodução permitida. O volume afeta apenas o dispositivo Feather. O botão Tocar a partir daqui direciona a faixa para esta janela. O teste rápido --connect continua independente.
+
+Na aba online, use Minhas playlists para listar e abrir playlists ou Buscar para pesquisar músicas pelo título ou artista. Os resultados são carregados em páginas de dez entradas. Links com ↗ abrem o Spotify em outra aba. O login salvo da biblioteca é necessário para essas consultas. A chave de acesso à biblioteca permanece no processo Rust.
+
+## Janela dedicada no Debian
+
+No menu de aplicativos, procure Feather Music. O atalho abre o Brave em modo aplicativo com o perfil padrão. O Brave precisa estar instalado. A autorização inicial continua no navegador e a opção de salvar o acesso aparece em uma caixa de diálogo do Zenity. Clique em Desconectar antes de fechar a janela. A proteção contra abertura duplicada se aplica somente ao modo --desktop.
+
+O atalho instalado aponta para a pasta atual do projeto. Se mover a pasta, ajuste Exec e Icon em Feather.desktop e copie o arquivo para ~/.local/share/applications/feather-music.desktop. Para remover o atalho, exclua somente essa cópia. O modo --online continua disponível no terminal.
+
+## Músicas curtidas e progresso
+
+Clique em Músicas curtidas para permitir a leitura da biblioteca salva (user-library-read). Essa autorização é separada e opcional. Use Anterior e Próxima para navegar. A lista não altera suas curtidas. A duração aparece ao lado dos artistas quando disponível. Arraste a barra ou use as setas para mudar de trecho. Aleatório alterna a ordem de reprodução. Repetir alterna entre fila, faixa e desligado. Clique em Desempenho local para expandir as métricas.
+
+Abra uma playlist da biblioteca ou Músicas curtidas e clique em Tocar a partir daqui. Na primeira solicitação, aprove o controle de reprodução no Spotify e escolha se deseja salvar essa autorização. O Spotify pode interromper a reprodução em outro aparelho da mesma conta. Cada clique envia a faixa selecionada e as seguintes disponíveis na mesma página (até dez). Use Anterior, Pausar ou Retomar e Próxima. A seguir mostra as próximas faixas informadas pelo Spotify. Na pesquisa geral, os links continuam abrindo o Spotify.
+
+## Debian 13 e GNOME 48
+
+Ao minimizar a janela dedicada com o botão – aparece um ícone de áudio na barra superior. Clique nele para restaurar a janela. O botão × encerra a sessão. O indicador complementa o dock. A extensão Feather Music está em painel/ e pode ser desativada pelo aplicativo Extensões. Após a instalação inicial, saia da sessão do GNOME e entre novamente para carregar o indicador no Wayland.
+
+As teclas de reprodução, pausa, próxima e anterior usam a sessão de mídia do Brave enquanto o Feather tem uma faixa ativa. O sistema pode priorizar outra aba que esteja tocando áudio. Os atalhos globais do sistema não são alterados.
+
+## Pacote Debian 13 (amd64)
+
+Com o Brave instalado, abra o terminal na pasta do arquivo .deb e execute `sudo apt install ./feather-music_0.14.0-1_amd64.deb`. O comando instalado é `feather-music` no lugar de `./feather`. O menu abre o modo gráfico. Se já usava o atalho portátil, ele tem prioridade. Use o script Instalar.sh fornecido junto ao pacote para guardar uma cópia do atalho original após a instalação. Os logins continuam no cofre do usuário. A extensão do painel é opcional no GNOME 48 e pode ser ativada em Extensões após iniciar uma nova sessão.
+
+Para remover o pacote use `sudo apt remove feather-music`. Isso preserva as credenciais. Para apagá-las, use `feather-music --logout` antes de desinstalar. Para restaurar o atalho portátil após a remoção, renomeie o arquivo feather-music.desktop.portatil na pasta de aplicativos do usuário para feather-music.desktop.

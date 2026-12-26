@@ -1,0 +1,7 @@
+{
+  "uuid": "feather-panel@feather-music.local",
+  "name": "Feather Music",
+  "description": "Mostra um botão no painel para restaurar o Feather Music minimizado.",
+  "shell-version": ["48"],
+  "version": 1
+}

@@ -1,0 +1,9 @@
+[package]
+name="medidor"
+version="0.1.0"
+edition="2024"
+[dependencies]
+sysinfo={version="0.40",default-features=false,features=["system"]}
+[profile.release]
+strip=true
+opt-level="s"

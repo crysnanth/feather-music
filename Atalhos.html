@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'">
+<title>Atalhos musicais</title>
+<style>
+body{background:#15171b;color:#f6f5ef;font:16px/1.5 system-ui;max-width:640px;margin:8vh auto;padding:16px}
+input,button,a{font:inherit;color:inherit;padding:10px;border-radius:8px;border:1px solid #60656c;background:#24272c}
+input{display:block;width:100%;box-sizing:border-box;margin:4px 0 14px}
+button,a{cursor:pointer}a{display:inline-block;text-decoration:none;color:#bbefd2;overflow-wrap:anywhere}
+button[type=submit]{background:#bbefd2;color:#152621}
+a:hover,button:hover{border-color:white}
+p{color:#c1c5cc}li{display:flex;gap:10px;justify-content:space-between;margin:10px 0}ul{padding:0}
+</style>
+<h1>Atalhos musicais</h1>
+<p>Abra seus favoritos na mesma aba do Spotify Web Player. Escolha uma faixa e aperte Play por lá.</p>
+<a href="https://open.spotify.com/" target="player">Abrir Spotify ↗</a>
+<h2>Novo atalho</h2>
+<form>
+<label>Apelido<input required maxlength="80" placeholder="Ex. Para trabalhar"></label>
+<label>Link de música, álbum ou playlist<input required type="url" placeholder="https://open.spotify.com/…"></label>
+<button type="submit">Salvar no navegador</button>
+</form>
+<p role="status"></p>
+<ul></ul>
+<script>
+const [nickname,address]=document.querySelectorAll('input')
+const statusLine=document.querySelector('[role=status]')
+const list=document.querySelector('ul')
+const key='atalhos-musicais-v1'
+function cleanLink(value){
+ const match=/^https:\/\/open\.spotify\.com\/(?:intl-[a-z]{2}\/)?(track|playlist|album)\/([a-zA-Z0-9]{22})\/?(?:[?#].*)?$/.exec(value)
+ return match && 'https://open.spotify.com/'+match[1]+'/'+match[2]
+}
+let items=[]
+try {
+ const saved=JSON.parse(localStorage.getItem(key)||'[]')
+ if(!Array.isArray(saved)||!saved.every(i=>typeof i.name==='string'&&cleanLink(i.url)))throw Error()
+ items=saved
+}catch{
+ statusLine.textContent='Não foi possível ler os atalhos. Salvamento desativado para preservar os dados.'
+ document.querySelector('button').disabled=true
+}
+function save(next){
+ try{localStorage.setItem(key,JSON.stringify(next))}
+ catch{statusLine.textContent='O navegador não permitiu salvar.';return}
+ items=next
+ render()
+ statusLine.textContent='Lista atualizada.'
+ document.querySelector('form').reset()
+ nickname.focus()
+}
+function render(){
+ list.replaceChildren()
+ for(const item of items){
+ const row=document.createElement('li')
+ const link=document.createElement('a')
+ link.href=cleanLink(item.url)
+ link.target='player'
+ link.textContent=item.name+' ↗'
+ const remove=document.createElement('button')
+ remove.textContent='Remover'
+ remove.onclick=()=>{if(confirm('Remover '+item.name+'?'))save(items.filter(i=>i!==item))}
+ row.append(link,remove)
+ list.append(row)
+ }
+}
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault()
+ const url=cleanLink(address.value.trim())
+ const name=nickname.value.trim()
+ if(!url||!name){statusLine.textContent='Informe um apelido e um link completo de música, álbum ou playlist de open.spotify.com.';return}
+ save([{name,url},...items.filter(i=>i.url!==url)])
+}
+render()
+</script>
+</html>

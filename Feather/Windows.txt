@@ -1,0 +1,15 @@
+Feather Music 0.14.0 • Windows x64
+
+1. Extraia o ZIP para uma pasta permanente, como Documentos\Feather Music.
+2. Abra Feather Music.exe com dois cliques. Não precisa de administrador, Rust ou Spotify Desktop.
+3. Autorize o Spotify no navegador e volte à janela do Feather. O primeiro acesso às playlists, às curtidas e aos controles pode solicitar permissões separadas. Se aceitar salvar o login, o aplicativo usa o Gerenciador de Credenciais do Windows. O login do Debian não é transferido.
+4. Em Minhas playlists ou Músicas curtidas, escolha Tocar a partir daqui. A fila inclui até dez faixas da página atual. A reprodução pode parar em outro aparelho da mesma conta.
+
+Requisitos
+Conta Premium autorizada no aplicativo do Spotify, internet e navegador com reprodução protegida habilitada. Para a janela dedicada, o Feather procura Brave, Microsoft Edge e Google Chrome nessa ordem, nos diretórios padrão. O navegador padrão abre a página de autorização. A porta local 8888 deve estar livre durante o login.
+
+Atalho e saída
+Para ter um atalho, clique com o botão direito no executável e selecione Fixar em Iniciar, se disponível. Use Desconectar para encerrar a sessão. Para esquecer os logins antes de excluir o programa, feche a janela, abra o PowerShell na pasta extraída e execute:
+& ".\Feather Music.exe" --logout
+
+O indicador do GNOME e as métricas de processos do Debian não fazem parte desta edição. O executável não tem assinatura digital. Confira a origem e compare o SHA-256 com o arquivo incluído se precisar verificar a integridade da extração. Não desative as proteções do Windows.

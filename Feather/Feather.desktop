@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Feather Music
+Comment=Biblioteca e conexão com o Spotify
+Exec="/home/crysnanth/Documents/Codex/2026-12-24/t/outputs/Feather/feather" --desktop
+Icon=/home/crysnanth/Documents/Codex/2026-12-24/t/outputs/Feather/feather.svg
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+Keywords=Spotify;Música;Connect;
