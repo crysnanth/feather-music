@@ -32,4 +32,18 @@ rustup target add x86_64-pc-windows-gnu
 cargo build --release --locked --target x86_64-pc-windows-gnu
 ```
 
-A versão Windows passou em testes via Wine. Falta validar reprodução e autenticação no Windows nativo. As métricas do Linux e o indicador do GNOME são específicos do Debian.
+As métricas do Linux e o indicador do GNOME são específicos do Debian.
+
+## Testes no Windows x64
+
+Além dos testes anteriores via Wine, validamos o Feather Music 0.14.0 (`24f6c12`) no Windows nativo com o Brave. A compilação de release foi concluída com Rust e Cargo 1.101.0 e MinGW-w64 (GCC 16.2.0), usando o alvo `x86_64-pc-windows-gnu`.
+
+| Teste | Resultado |
+| --- | --- |
+| Feather em Rust | Os 7 testes padrão passaram. O teste opcional do Gerenciador de Credenciais também passou e removeu a entrada temporária. |
+| Interface | Passaram os testes do Spotify Connect e a simulação do painel do GNOME em Node.js. |
+| Medidor | O teste unitário de identificação de processos passou. |
+| Autenticação e biblioteca | O Feather abriu no Brave, concluiu a autenticação do Spotify Connect e carregou as músicas curtidas. |
+| Reprodução | Após a autorização de controle, o player iniciou uma faixa das curtidas. O contador avançou de 0:09 para 0:19 e o player confirmou a pausa em 0:22. |
+
+A verificação da reprodução usou o estado e o contador do player. A saída de áudio não foi conferida diretamente. O teste automatizado `biblioteca_real`, que exige autorização salva, ficou de fora desta rodada.
