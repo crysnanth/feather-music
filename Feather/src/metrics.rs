@@ -1,4 +1,4 @@
-use super::{Result, pss};
+use crate::Result;
 use std::{collections::HashMap, fs, time::Instant};
 
 #[derive(Default)]
@@ -124,4 +124,21 @@ fn cpu() {
     t.ticks.insert((11, 55), 100);
     assert!(t.summary(&s, 200.).contains("parcial"));
     assert!(counters(std::process::id()).is_some());
+}
+
+fn pss(pid: &str) -> Option<f64> {
+    let content = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok()?;
+    let kb = content
+        .lines()
+        .find_map(|line| line.strip_prefix("Pss:"))?
+        .split_whitespace()
+        .next()?
+        .parse::<u64>()
+        .ok()?;
+    Some(kb as f64 / 1024.)
+}
+
+#[test]
+fn memoria() {
+    assert!(pss("self").unwrap() > 0.);
 }
