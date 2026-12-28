@@ -1,0 +1,58 @@
+# Gera os instaladores e publica o release quando a versão do Feather Music aumenta no main.
+name: Publicar versão do Windows
+on:
+  push:
+    branches: [main]
+    paths: [Feather/Cargo.toml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: publicar-windows
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Conferir se a versão já foi publicada
+        id: versao
+        run: |
+          versao=$(sed -n 's/^version *= *"\([0-9.]*\)"$/\1/p' Feather/Cargo.toml)
+          [ -n "$versao" ]
+          echo "tag=windows-$versao" >> "$GITHUB_OUTPUT"
+          if gh release view "windows-$versao" >/dev/null 2>&1; then
+            echo "A versão $versao já foi publicada."
+          else
+            echo "nova=sim" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Instalar ferramentas
+        if: steps.versao.outputs.nova
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 nsis libdbus-1-dev
+          rustup update stable --no-self-update
+          rustup target add x86_64-pc-windows-gnu
+      - name: Testar
+        if: steps.versao.outputs.nova
+        working-directory: Feather
+        run: |
+          cargo test --locked
+          node test-connect.cjs
+          node test-panel.cjs
+      - name: Gerar instaladores
+        if: steps.versao.outputs.nova
+        run: |
+          ./gerar-instalador.sh Feather
+          ./gerar-instalador.sh Standalone
+      - name: Publicar
+        if: steps.versao.outputs.nova
+        env:
+          TAG: ${{ steps.versao.outputs.tag }}
+        run: |
+          gh release create "$TAG" Instalar-Feather-*.exe --latest --target "$GITHUB_SHA" \
+            --title "Feather para Windows ${TAG#windows-}" --notes-file texto-do-release.md

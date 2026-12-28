@@ -47,6 +47,10 @@ rustup target add x86_64-pc-windows-gnu
 
 Os arquivos `Instalar-Feather-Music-<versão>.exe` e `Instalar-Feather-Standalone-<versão>.exe` ficam na raiz. Cada um instala para o usuário atual em `%LOCALAPPDATA%\Programs`, sem pedir administrador, cria o atalho no Menu Iniciar, oferece o da área de trabalho e registra o desinstalador. As duas edições podem ficar instaladas ao mesmo tempo.
 
+### Publicar uma versão
+
+Aumente `version` em `Feather/Cargo.toml` e atualize o `Cargo.lock`. Quando a mudança chega ao `main`, o GitHub Actions gera os dois instaladores e publica o release `windows-<versão>` com o texto de `texto-do-release.md`. O Feather Music instalado confere o SHA-256 informado pelo GitHub e se atualiza ao fechar. O Standalone não se atualiza sozinho.
+
 ## Desenvolvimento do cliente Spotify
 
 Use Node.js para os testes da interface. O Client ID do Spotify é o identificador público do aplicativo. O fluxo PKCE usa a URL de retorno `http://127.0.0.1:8888/callback`. Não adicione segredos nem tokens ao repositório.

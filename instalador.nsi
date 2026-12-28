@@ -63,6 +63,19 @@ VIAddVersionKey LegalCopyright ""
 !macroend
 
 Function .onInit
+  ; O Feather abre o instalador com /S ao fechar. Espere até 30 segundos para ele terminar de sair.
+  ${If} ${Silent}
+  ${AndIf} ${FileExists} "$INSTDIR\${NOME}.exe"
+    ${For} $1 1 60
+      ClearErrors
+      FileOpen $0 "$INSTDIR\${NOME}.exe" a
+      ${IfNot} ${Errors}
+        FileClose $0
+        ${Break}
+      ${EndIf}
+      Sleep 500
+    ${Next}
+  ${EndIf}
   !insertmacro EsperarFechar
 FunctionEnd
 

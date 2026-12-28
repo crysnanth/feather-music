@@ -1,6 +1,6 @@
-Feather Music 0.16.0 • Windows x64
+Feather Music 0.17.0 • Windows x64
 
-1. Abra Instalar-Feather-Music-0.16.0.exe. Não precisa de administrador, Rust ou Spotify Desktop.
+1. Abra Instalar-Feather-Music-0.17.0.exe. Não precisa de administrador, Rust ou Spotify Desktop.
 2. Na última tela, clique em Concluir. O Feather abre e cria um atalho na área de trabalho. Depois, abra pelo atalho ou procure Feather Music no Menu Iniciar.
 3. Autorize o Spotify no navegador e volte à janela do Feather. As playlists e as músicas aparecem assim que a janela conecta. O primeiro acesso às playlists, às curtidas e aos controles pode solicitar permissões separadas. Se aceitar salvar o login, o aplicativo usa o Gerenciador de Credenciais do Windows. O login do Debian não é transferido.
 4. Escolha uma playlist ou Músicas curtidas à esquerda, ou use a busca, e clique em uma música para tocar. A fila inclui as faixas seguintes já carregadas na lista, até cem. A reprodução pode parar em outro aparelho da mesma conta.
@@ -15,13 +15,13 @@ No Gerenciador de Tarefas, procure Feather Music. Expanda a linha para ver os pr
 O Feather mostra um ícone perto do relógio enquanto está aberto. Clique nele para voltar à janela ou use o botão direito para abrir ou sair. O Windows 11 costuma guardar ícones novos no menu da seta (^). Para deixá-lo sempre visível, arraste o ícone para a barra de tarefas.
 
 Atualizar e sair
-Para atualizar, feche o Feather e abra o instalador novo. Os logins salvos são mantidos. Use Desconectar para encerrar a sessão.
+O Feather instalado procura uma versão nova na página de Releases do GitHub ao abrir, baixa em segundo plano e instala quando você fecha a janela. A versão nova aparece na próxima abertura. Os logins salvos são mantidos. Use Desconectar para encerrar a sessão.
 
 Desinstalar
 Abra Configurações > Aplicativos, procure Feather Music e escolha Desinstalar. O desinstalador pergunta se você também quer apagar os logins do Spotify salvos.
 
 Versão portátil
-O ZIP contém o mesmo programa sem instalação. Extraia para uma pasta permanente, mantenha WebView2Loader.dll ao lado do programa e abra Feather Music.exe. Para esquecer os logins, feche a janela, abra o PowerShell na pasta extraída e execute:
+O ZIP contém o mesmo programa sem instalação e sem atualização automática. Extraia para uma pasta permanente, mantenha WebView2Loader.dll ao lado do programa e abra Feather Music.exe. Para esquecer os logins, feche a janela, abra o PowerShell na pasta extraída e execute:
 & ".\Feather Music.exe" --logout
 
 O indicador do GNOME e as métricas de processos do Debian não fazem parte desta edição. O instalador e o executável não têm assinatura digital, por isso o Windows pode exibir um aviso do SmartScreen. Confira a origem. No ZIP, compare o SHA-256 com o arquivo incluído se precisar verificar a integridade da extração. Não desative as proteções do Windows.
