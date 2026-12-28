@@ -9,6 +9,7 @@ pub(crate) fn command(allowed: &[String], id: &str, device: &str) -> Result<Valu
     }
     let uris: Vec<_> = allowed[index..]
         .iter()
+        .take(100)
         .map(|id| format!("spotify:track:{id}"))
         .collect();
     Ok(serde_json::json!({"uris":uris}))
@@ -43,6 +44,14 @@ pub(crate) fn mode_params(path: &str) -> Option<(&str, &str)> {
         _ => None,
     }
 }
+#[test]
+fn queue_is_capped() {
+    let ids = vec!["a".repeat(22); 250];
+    let target = format!("50/{}", ids[0]);
+    let body = command(&ids, &target, "device").unwrap();
+    assert_eq!(body["uris"].as_array().unwrap().len(), 100);
+}
+
 #[test]
 fn playback_modes() {
     assert_eq!(mode_params("/repeat/context"), Some(("repeat", "context")));

@@ -12,8 +12,8 @@ Escolha o player de acordo com a origem das músicas. Os dois projetos são comp
 O aplicativo usa o Web Playback SDK oficial em uma janela dedicada. No Windows, procura Brave, Edge ou Chrome. No Debian, o atalho usa Brave. Consulte os pacotes disponíveis em [Releases](https://github.com/crysnanth/feather-music/releases).
 
 1. Abra o Feather e autorize sua conta no site do Spotify. Você pode salvar o login no cofre do sistema.
-2. Busque uma música ou abra **Minhas playlists** ou **Músicas curtidas**. O Spotify pode solicitar permissões separadas de leitura e controle.
-3. Clique em **Tocar a partir daqui**. A fila inclui as faixas disponíveis da página a partir da escolhida. A reprodução pode ser transferida de outro dispositivo. Mantenha a janela aberta.
+2. As playlists aparecem à esquerda e as músicas no centro, sem precisar clicar em nada. Escolha outra playlist, abra **Músicas curtidas** ou busque uma música. O Spotify pode solicitar permissões separadas de leitura e controle.
+3. Clique em uma música para tocar. A fila inclui as faixas seguintes já carregadas na lista, até cem. A reprodução pode ser transferida de outro dispositivo. Mantenha a janela aberta.
 
 Consulte os guias de [Windows](Feather/Windows.txt) e [Debian](Feather/LEIAME.md).
 

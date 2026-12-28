@@ -71,6 +71,39 @@ fn playable(view: &str, track: &Value) -> bool {
         && track["restrictions"].is_null()
 }
 
+// A busca aceita no máximo 10 resultados por consulta. As demais listas aceitam 50.
+fn page_limit(view: &str) -> &'static str {
+    if view == "search" { "10" } else { "50" }
+}
+
+// A última imagem é a menor, suficiente para a miniatura.
+fn image(item: &Value) -> Option<&str> {
+    let images = item["album"]["images"].as_array().or_else(|| item["images"].as_array())?;
+    images.last()?["url"].as_str().filter(|url| url.starts_with("https://"))
+}
+
+/// Atualiza as faixas que a página pode tocar: a lista de playlists não altera a fila,
+/// a primeira página a substitui e as seguintes a completam.
+pub(crate) fn update_queue(allowed: &mut Vec<String>, url: &str, page: &str) -> Result<()> {
+    let parsed = Url::parse(&format!("http://localhost{url}"))?;
+    let args: std::collections::HashMap<_, _> = parsed.query_pairs().collect();
+    if args.get("view").is_some_and(|view| view == "list") {
+        return Ok(());
+    }
+    let data: Value = serde_json::from_str(page)?;
+    let items = data["items"].as_array().ok_or("items")?;
+    if args.get("offset").is_some_and(|offset| offset == "0") {
+        allowed.clear();
+    }
+    allowed.extend(
+        items
+            .iter()
+            .filter(|item| item["playable"] == true)
+            .filter_map(|item| item["id"].as_str().map(str::to_owned)),
+    );
+    Ok(())
+}
+
 fn library_path(view: &str) -> Option<String> {
     match view {
         "list" => Some("me/playlists".into()),
@@ -91,7 +124,12 @@ pub(crate) fn library_page(agent: &ureq::Agent, cache: &mut [Option<String>; 2],
     let offset = args.get("offset").ok_or("offset")?.parse::<u32>()?;
     for _ in 0..2 {
         if cache.is_none() && view == "liked" {
-            *cache = Some(session(agent, &liked_entry()?, "user-library-read")?.0);
+            let entry = liked_entry()?;
+            // Na abertura automática, não pede uma segunda autorização sem um clique.
+            if args.contains_key("auto") && entry.get_password().is_err() {
+                return Err("login".into());
+            }
+            *cache = Some(session(agent, &entry, "user-library-read")?.0);
         } else if cache.is_none() {
             let entry = keyring::Entry::new("Feather Music", ID)?;
             *cache = Some(session(agent, &entry, "playlist-read-private")?.0);
@@ -99,7 +137,7 @@ pub(crate) fn library_page(agent: &ureq::Agent, cache: &mut [Option<String>; 2],
         let token = cache.as_deref().ok_or("login")?;
         let mut request = agent
             .get(format!("https://api.spotify.com/v1/{path}"))
-            .query("limit", "10")
+            .query("limit", page_limit(view))
             .query("offset", offset.to_string());
         if view == "search" {
             request = request
@@ -133,11 +171,13 @@ pub(crate) fn library_page(agent: &ureq::Agent, cache: &mut [Option<String>; 2],
                                 .filter_map(|a| a["name"].as_str())
                                 .collect::<Vec<_>>()
                                 .join(", ");
-                            items.push(serde_json::json!({"name":name,"id":id,"artists":artists,"explicit":t["explicit"],"duration":t["duration_ms"],"playable":playable(view,t)}));
+                            items.push(serde_json::json!({"name":name,"id":id,"artists":artists,"explicit":t["explicit"],"duration":t["duration_ms"],"playable":playable(view,t),"image":image(t)}));
                         }
                     }
                 }
-                return Ok(serde_json::json!({"items":items,"more":!rows.is_empty()&&!page["next"].is_null()}).to_string());
+                let next = (!rows.is_empty() && !page["next"].is_null())
+                    .then(|| offset as usize + rows.len());
+                return Ok(serde_json::json!({"items":items,"next":next}).to_string());
             }
             Err(ureq::Error::StatusCode(401)) => *cache = None,
             Err(e) => return Err(e.into()),
@@ -157,6 +197,31 @@ fn sdk_track_sources() {
         assert!(!playable(view, &json!({"type":"track","restrictions":{"reason":"market"}})));
     }
     assert!(!playable("list", &track));
+}
+
+#[test]
+fn fila_por_pagina() {
+    let page = |id: &str| {
+        serde_json::json!({"items":[{"id":id,"playable":true},{"id":"x","playable":false}]}).to_string()
+    };
+    let mut queue = vec!["antiga".to_owned()];
+    update_queue(&mut queue, "/library?view=liked&offset=0", &page("a")).unwrap();
+    update_queue(&mut queue, "/library?view=liked&offset=50", &page("b")).unwrap();
+    assert_eq!(queue, ["a", "b"]);
+    update_queue(&mut queue, "/library?view=list&offset=0", &page("c")).unwrap();
+    assert_eq!(queue, ["a", "b"]);
+    update_queue(&mut queue, "/library?view=search&q=z&offset=0", &page("d")).unwrap();
+    assert_eq!(queue, ["d"]);
+}
+
+#[test]
+fn miniaturas() {
+    use serde_json::json;
+    let images = json!([{"url":"https://i.scdn.co/640"},{"url":"https://i.scdn.co/64"}]);
+    assert_eq!(image(&json!({"album":{"images":images}})), Some("https://i.scdn.co/64"));
+    assert_eq!(image(&json!({"images":images})), Some("https://i.scdn.co/64"));
+    assert_eq!(image(&json!({"images":null})), None);
+    assert_eq!(image(&json!({"images":[{"url":"http://exemplo"}]})), None);
 }
 
 #[test]

@@ -1,12 +1,11 @@
 use crate::auth::{SDK_SCOPE, control_entry, credentials, exchange, nonce, renew, sdk_entry, session};
-use crate::library::library_page;
+use crate::library::{library_page, update_queue};
 #[cfg(target_os = "linux")]
 use crate::metrics;
 use crate::playback::{command, mode_params};
 #[cfg(windows)]
 use crate::windows;
 use crate::{Result, desktop};
-use serde_json::Value;
 use std::time::{Duration, Instant};
 use tiny_http::{Response, Server};
 
@@ -165,17 +164,7 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
                         return Ok("{}".into());
                     }
                     let page = library_page(&client, pages, &path)?;
-                    let data: Value = serde_json::from_str(&page)?;
-                    *allowed = data["items"]
-                        .as_array()
-                        .ok_or("items")?
-                        .iter()
-                        .filter_map(|v| {
-                            v["playable"]
-                                .as_bool()?
-                                .then(|| v["id"].as_str().map(str::to_owned))?
-                        })
-                        .collect();
+                    update_queue(allowed, &path, &page)?;
                     Ok(page)
                 })();
                 let (status, body) = match result {

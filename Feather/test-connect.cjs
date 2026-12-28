@@ -1,14 +1,19 @@
 const vm=require('node:vm'),assert=require('node:assert/strict')
 const js=require('fs').readFileSync(__dirname+'/src/connect.html','utf8').split('<script>')[1].split('</script>')[0]
-async function check(mode,event,exit){
+async function check(mode,event,exit,likedSaved=true){
  const calls=[],listeners={},button={}
- const el={'#stop':button}
+ const el={'#sair':button},library=[]
+ const id=c=>c.repeat(22)
  let ping,token,level=.8,paused=false,ticking=false
- const node=()=>({setAttribute(k,v){this[k]=v},children:[],append(child){this.children.push(child)},replaceChildren(){this.children=[]}})
+ const node=()=>({removeAttribute(k){delete this[k]},setAttribute(k,v){this[k]=v},children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]}})
  const handlers={}
  const ctx={navigator:{mediaSession:{setActionHandler:(action,fn)=>handlers[action]=fn}},encodeURIComponent,performance,URLSearchParams,location:{hash:'#'+mode+':key'},history:{replaceState(){}},document:{createElement:node,querySelector:s=>el[s]??=node()},window:{},addEventListener:(e,f)=>listeners[e]=f,clearTimeout,setTimeout,setInterval:(f,ms)=>ms===30000?(ping=f):(ticking=true,1),clearInterval(id){if(id===1)ticking=false},fetch:async (p,o)=>{assert.equal(o.headers['X-Feather'],'key');if(p.startsWith('/library?')){
  const args=new URLSearchParams(p.split('?')[1])
- return {ok:true,json:async()=>({items:[{id:'a'.repeat(22),name:args.get('view'),artists:'Artist',duration:189000,playable:args.get('view')!=='list'}],more:args.get('offset')==='0'})}
+ const view=args.get('view'),first=args.get('offset')==='0'
+ library.push(view+'@'+args.get('offset')+(args.has('auto')?' auto':''))
+ if(args.has('auto')&&!likedSaved)return {ok:false,status:401}
+ const items=view==='list'?[{id:id('p'),name:'Minha lista',playable:false}]:[{id:id(first?'a':'b'),name:view+' '+args.get('q'),artists:'Artist',duration:189000,playable:true,image:'https://i.scdn.co/a'},{id:id('x'),name:'Fora',artists:'',playable:false}]
+ return {ok:true,json:async()=>({items,next:first&&view!=='list'?50:null})}
  }
  calls.push(p);return {status:200,ok:exit!=='lost'||p!='/ping',text:async()=>'fake'}},Spotify:{Player:class{
  constructor(o){token=o.getOAuthToken}
@@ -28,23 +33,48 @@ async function check(mode,event,exit){
  await ctx.window.onSpotifyWebPlaybackSDKReady()
  if(mode==='online'){
  assert.deepEqual(calls,['/token','/ready/test'])
- await el['#liked'].onclick()
- assert.match(el.ul.children[0].children[0].textContent,/liked.*3:09/)
- await el.ul.children[0].children[1].onclick()
- assert.deepEqual(calls.splice(2),['/control','/play/0/'+'a'.repeat(22)])
- await el['#list'].onclick()
- assert.equal(el.ul.children[0].children[0].textContent,'list')
- await el.ul.children[0].children[0].onclick()
- assert.match(el.ul.children[0].children[0].href,/spotify.com\/track\//)
- await el.ul.children[0].children[1].onclick()
- assert.deepEqual(calls.splice(2),['/control','/play/0/'+'a'.repeat(22)])
- await el['#next'].onclick()
- assert(el['#next'].disabled)
+ const rows=()=>el['#tracks'].children
+ // Playlists e músicas aparecem sem nenhum clique.
+ assert.equal(el['#app'].hidden,false)
+ assert.equal(el['#lista'].children[0].children[0].children[1].children[0].textContent,'Minha lista')
+ assert.equal(rows().length,2)
+ if(!likedSaved){
+  assert.deepEqual(library,['list@0','liked@0 auto',id('p')+'@0'])
+  assert.equal(el['#heading'].textContent,'Minha lista')
+  assert.equal(el['#lista'].children[0].children[0]['aria-current'],'true')
+  return
+ }
+ assert.deepEqual(library,['list@0','liked@0 auto'])
+ assert.equal(rows()[0].children[0].children[2].textContent,'3:09')
+ assert.match(rows()[0].children[1].href,/spotify.com\/track\//)
+ assert(rows()[1].children[0].disabled)
+ await rows()[0].children[0].onclick()
+ assert.deepEqual(calls.splice(2),['/control','/play/0/'+id('a')])
+ // A página seguinte continua a fila, sem contar as faixas indisponíveis.
+ assert(!el['#more'].hidden)
+ await el['#more'].onclick()
+ assert(el['#more'].hidden)
+ assert.equal(rows().length,4)
+ await rows()[2].children[0].onclick()
+ assert.deepEqual(calls.splice(2),['/control','/play/1/'+id('b')])
+ const old=rows()[0].children[0]
+ await el['#lista'].children[0].children[0].onclick()
+ assert.equal(el['#heading'].textContent,'Minha lista')
+ assert.equal(el['#liked']['aria-current'],'false')
+ await old.onclick()
+ assert.deepEqual(calls.splice(2),[])
  el['#query']={value:'A & B'}
- await el.form.onsubmit({preventDefault(){}})
+ await el['#search'].onsubmit({preventDefault(){}})
  assert.match(el['#heading'].textContent,/A & B/)
- await el.ul.children[0].children[1].onclick()
- assert.deepEqual(calls.splice(2),['/control','/play/0/'+'a'.repeat(22)])
+ await rows()[0].children[0].onclick()
+ assert.deepEqual(calls.splice(2),['/control','/play/0/'+id('a')])
+ // Durante uma consulta, vale o último clique.
+ library.length=0
+ const first=el['#liked'].onclick()
+ el['#list'].onclick()
+ el['#lista'].children[0].children[0].onclick()
+ await first
+ assert.deepEqual(library,['liked@0',id('p')+'@0'])
  const change=listeners.player_state_changed
  change(null)
  assert.equal(el['#pause'].disabled,true)
@@ -57,13 +87,14 @@ async function check(mode,event,exit){
  ctx.document.hidden=false
  listeners.visibilitychange()
  assert(ticking)
- assert.equal(el.strong.textContent,'Teste')
+ assert.equal(el['#song'].textContent,'Teste')
+ assert.equal(rows()[0].className,'tocando')
  assert.equal(el['#pause'].disabled,false)
  await handlers.pause()
  assert(paused)
  change({paused:true,duration:192000,position:65000,track_window:{current_track:track}})
  assert(!el['#pause'].disabled)
- assert.equal(el['#pause'].textContent,'Retomar')
+ assert.equal(el['#pause'].title,'Retomar')
  await handlers.play()
  assert(!paused)
  await el['#forward'].onclick()
@@ -96,16 +127,18 @@ async function check(mode,event,exit){
  await handlers.previoustrack()
  assert.deepEqual(calls.splice(2),['next','back'])
  change({paused:true,disallows:{skipping_next:true},track_window:{current_track:track,next_tracks:[track]}})
- assert.equal(el.ol.children[0].textContent,'Teste — Artista')
+ assert.equal(el['#upcoming'].children[0].textContent,'Teste — Artista')
  change(null)
  assert(Object.values(handlers).every(h=>h===null))
  assert(el['#queue'].hidden)
- assert(el.a.hidden && el["#timeline"].hidden)
+ assert.equal(el['#song'].textContent,'Nada tocando')
+ assert.equal(rows()[0].className,'')
+ assert(el['#seek'].disabled)
  await token(()=>{})
  await ping()
- if(exit==='button')button.onclick()
+ if(exit==='button')el['#disconnect'].onclick()
  else listeners.pagehide()
  assert.deepEqual(calls,['/token','/ready/test','/token','/ping','disconnect',exit==='lost'?'/error':'/stop'])
  }else assert.deepEqual(calls,['/token','disconnect',event==='ready'?'/ready':'/auth'])
 }
-Promise.all([check('test','ready'),check('test','authentication_error'),...['button','close','lost'].map(e=>check('online','ready',e))]).then(()=>console.log('OK'))
+Promise.all([check('test','ready'),check('test','authentication_error'),...['button','close','lost'].map(e=>check('online','ready',e)),check('online','ready','button',false)]).then(()=>console.log('OK'))
