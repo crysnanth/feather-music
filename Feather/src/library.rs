@@ -65,6 +65,12 @@ pub(crate) fn tracks(agent: &ureq::Agent, token: &str, path: &str, query: Option
     Ok(())
 }
 
+fn playable(view: &str, track: &Value) -> bool {
+    view != "list" && track["type"] == "track"
+        && track["is_playable"] != false && track["is_local"] != true
+        && track["restrictions"].is_null()
+}
+
 fn library_path(view: &str) -> Option<String> {
     match view {
         "list" => Some("me/playlists".into()),
@@ -127,7 +133,7 @@ pub(crate) fn library_page(agent: &ureq::Agent, cache: &mut [Option<String>; 2],
                                 .filter_map(|a| a["name"].as_str())
                                 .collect::<Vec<_>>()
                                 .join(", ");
-                            items.push(serde_json::json!({"name":name,"id":id,"artists":artists,"explicit":t["explicit"],"duration":t["duration_ms"],"playable":view!="search" && view!="list" && t["is_playable"]!=false && t["is_local"]!=true}));
+                            items.push(serde_json::json!({"name":name,"id":id,"artists":artists,"explicit":t["explicit"],"duration":t["duration_ms"],"playable":playable(view,t)}));
                         }
                     }
                 }
@@ -138,6 +144,19 @@ pub(crate) fn library_page(agent: &ureq::Agent, cache: &mut [Option<String>; 2],
         }
     }
     Err("login".into())
+}
+
+#[test]
+fn sdk_track_sources() {
+    use serde_json::json;
+    let track = json!({"type":"track"});
+    for view in ["search", "liked", "aaaaaaaaaaaaaaaaaaaaaa"] {
+        assert!(playable(view, &track));
+        assert!(!playable(view, &json!({"type":"track","is_playable":false})));
+        assert!(!playable(view, &json!({"type":"track","is_local":true})));
+        assert!(!playable(view, &json!({"type":"track","restrictions":{"reason":"market"}})));
+    }
+    assert!(!playable("list", &track));
 }
 
 #[test]

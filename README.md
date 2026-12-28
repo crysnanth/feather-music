@@ -1,5 +1,9 @@
 # Feather Music
 
+O player principal usa o **Spotify Web Playback SDK**. No Windows, abra `Feather/target/release/feather.exe` após compilar. Escolha uma faixa na busca, nas curtidas ou em uma playlist e clique em **Tocar a partir daqui**. Mantenha a janela aberta durante a reprodução.
+
+O executável de [Standalone](Standalone/README.md) abre o mesmo player por padrão. Para usar o protótipo Slint com arquivos locais, passe `--local`.
+
 Cliente pessoal em Rust para Debian 13 e Windows x64. Usa Spotify Connect e o Web Playback SDK em uma janela dedicada do navegador. Requer Spotify Premium e uma conta autorizada no aplicativo do Spotify.
 
 ## Instalação

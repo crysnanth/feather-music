@@ -8,7 +8,7 @@ async function check(mode,event,exit){
  const handlers={}
  const ctx={navigator:{mediaSession:{setActionHandler:(action,fn)=>handlers[action]=fn}},encodeURIComponent,performance,URLSearchParams,location:{hash:'#'+mode+':key'},history:{replaceState(){}},document:{createElement:node,querySelector:s=>el[s]??=node()},window:{},addEventListener:(e,f)=>listeners[e]=f,clearTimeout,setTimeout,setInterval:(f,ms)=>ms===30000?(ping=f):(ticking=true,1),clearInterval(id){if(id===1)ticking=false},fetch:async (p,o)=>{assert.equal(o.headers['X-Feather'],'key');if(p.startsWith('/library?')){
  const args=new URLSearchParams(p.split('?')[1])
- return {ok:true,json:async()=>({items:[{id:'a'.repeat(22),name:args.get('view'),artists:'Artist',duration:189000,playable:args.get('view')==='liked'}],more:args.get('offset')==='0'})}
+ return {ok:true,json:async()=>({items:[{id:'a'.repeat(22),name:args.get('view'),artists:'Artist',duration:189000,playable:args.get('view')!=='list'}],more:args.get('offset')==='0'})}
  }
  calls.push(p);return {status:200,ok:exit!=='lost'||p!='/ping',text:async()=>'fake'}},Spotify:{Player:class{
  constructor(o){token=o.getOAuthToken}
@@ -36,11 +36,15 @@ async function check(mode,event,exit){
  assert.equal(el.ul.children[0].children[0].textContent,'list')
  await el.ul.children[0].children[0].onclick()
  assert.match(el.ul.children[0].children[0].href,/spotify.com\/track\//)
+ await el.ul.children[0].children[1].onclick()
+ assert.deepEqual(calls.splice(2),['/control','/play/0/'+'a'.repeat(22)])
  await el['#next'].onclick()
  assert(el['#next'].disabled)
  el['#query']={value:'A & B'}
  await el.form.onsubmit({preventDefault(){}})
  assert.match(el['#heading'].textContent,/A & B/)
+ await el.ul.children[0].children[1].onclick()
+ assert.deepEqual(calls.splice(2),['/control','/play/0/'+'a'.repeat(22)])
  const change=listeners.player_state_changed
  change(null)
  assert.equal(el['#pause'].disabled,true)
