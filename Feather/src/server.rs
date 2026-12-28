@@ -4,8 +4,10 @@ use crate::library::{library_page, update_queue};
 use crate::metrics;
 use crate::playback::{command, mode_params};
 #[cfg(windows)]
-use crate::windows;
-use crate::{Result, desktop};
+use crate::window::Window;
+use crate::Result;
+#[cfg(not(windows))]
+use crate::desktop;
 use std::time::{Duration, Instant};
 use tiny_http::{Response, Server};
 
@@ -29,7 +31,7 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
         }
         (credentials(&entry, &data, false)?, None, false)
     };
-    let server = Server::http("127.0.0.1:0")?;
+    let server = std::sync::Arc::new(Server::http("127.0.0.1:0")?);
     let host = server.server_addr().to_string();
     let origin = format!("http://{host}");
     let key = nonce()?;
@@ -42,13 +44,11 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
     let mode = if online { "online" } else { "test" };
     let mut bootstrap = Some(format!("/{}", nonce()?));
     let address = format!("{origin}{}", bootstrap.as_deref().unwrap());
+    #[cfg(windows)]
+    let window = Window::open(&address, server.clone())?;
+    #[cfg(not(windows))]
     if desktop() {
-        #[cfg(windows)]
-        let browser =
-            windows::browser().ok_or("Instale o Brave, Edge ou Chrome para abrir o Feather.")?;
-        #[cfg(not(windows))]
-        let browser = "brave-browser";
-        let mut child = std::process::Command::new(browser)
+        let mut child = std::process::Command::new("brave-browser")
             .arg(format!("--app={address}"))
             .spawn()?;
         std::thread::spawn(move || {
@@ -72,6 +72,10 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
     while Instant::now() < deadline {
         let Some(req) = server.recv_timeout(deadline.saturating_duration_since(Instant::now()))?
         else {
+            #[cfg(windows)]
+            if window.closed() {
+                return Ok(());
+            }
             break;
         };
         let header = |name: &'static str, value: &str| {
@@ -216,6 +220,8 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
         } else if authorized && online && req.url() == "/stop" {
             req.respond(Response::empty(204))?;
             println!("Conexão encerrada.");
+            #[cfg(windows)]
+            window.close();
             return Ok(());
         } else if authorized
             && online

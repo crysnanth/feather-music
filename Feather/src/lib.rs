@@ -8,6 +8,8 @@ mod spotify;
 #[cfg(windows)]
 mod tray;
 #[cfg(windows)]
+mod window;
+#[cfg(windows)]
 mod windows;
 
 use auth::{ID, control_entry, forget, liked_entry, sdk_entry, session};

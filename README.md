@@ -4,12 +4,12 @@ Escolha o player de acordo com a origem das músicas. Os dois projetos são comp
 
 | Edição | Para ouvir | Requisitos de uso | Executável no Windows |
 | --- | --- | --- | --- |
-| [Feather Music](Feather/) | Spotify, incluindo busca, playlists e curtidas | Spotify Premium, conta autorizada, internet e navegador com reprodução protegida | `feather.exe` |
+| [Feather Music](Feather/) | Spotify, incluindo busca, playlists e curtidas | Spotify Premium, conta autorizada, internet e WebView2 atualizado (Windows) ou Brave (Debian) | `feather.exe` |
 | [Feather Standalone](Standalone/README.md) | Arquivos locais MP3, FLAC, Ogg Vorbis e WAV | Arquivos de áudio e uma saída de som. Funciona offline, sem conta e sem navegador | `feather-standalone.exe` |
 
 ## Feather Music para Spotify
 
-O aplicativo usa o Web Playback SDK oficial em uma janela dedicada. No Windows, procura Brave, Edge ou Chrome. No Debian, o atalho usa Brave. Consulte os pacotes disponíveis em [Releases](https://github.com/crysnanth/feather-music/releases).
+O aplicativo usa o Web Playback SDK oficial em uma janela dedicada. No Windows, a janela é do próprio Feather e usa o Microsoft WebView2. No Debian, o atalho usa Brave. Consulte os pacotes disponíveis em [Releases](https://github.com/crysnanth/feather-music/releases).
 
 1. Abra o Feather e autorize sua conta no site do Spotify. Você pode salvar o login no cofre do sistema.
 2. As playlists aparecem à esquerda e as músicas no centro, sem precisar clicar em nada. Escolha outra playlist, abra **Músicas curtidas** ou busque uma música. O Spotify pode solicitar permissões separadas de leitura e controle.
@@ -67,6 +67,8 @@ Para compilar para Windows pelo Linux, instale o compilador e o windres do MinGW
 rustup target add x86_64-pc-windows-gnu
 cargo build --release --locked --target x86_64-pc-windows-gnu
 ```
+
+O executável do Feather precisa de `WebView2Loader.dll` na mesma pasta. A compilação gera essa biblioteca em `target/x86_64-pc-windows-gnu/release/build/webview2-com-sys/*/out/x64/`, e o instalador já a inclui.
 
 As métricas do Linux e o indicador do GNOME são específicos do Debian. Consulte também o [medidor de recursos](Medidor/README.md) e o [protótipo de atalhos locais](Atalhos.html).
 

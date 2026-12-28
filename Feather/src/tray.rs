@@ -8,8 +8,6 @@ use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::w;
 
-/// Título que connect.html define na sessão online. A janela dedicada mostra só esse texto.
-const PAGE_TITLE: &str = "Feather Music · Spotify Connect";
 const EVENT: u32 = WM_APP + 1;
 const OPEN: usize = 1;
 const QUIT: usize = 2;
@@ -201,59 +199,18 @@ unsafe fn quit(window: HWND) {
 }
 
 unsafe fn page_window() -> HWND {
-    unsafe extern "system" fn check(window: HWND, found: LPARAM) -> i32 {
-        unsafe {
-            let mut title = [0u16; 128];
-            let length = GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
-            if IsWindowVisible(window) != 0
-                && String::from_utf16_lossy(&title[..length.max(0) as usize]) == PAGE_TITLE
-            {
-                *(found as *mut HWND) = window;
-                return 0;
-            }
-            1
-        }
-    }
-    let mut found: HWND = std::ptr::null_mut();
-    unsafe { EnumWindows(Some(check), &raw mut found as LPARAM) };
-    found
-}
-
-#[test]
-fn page_title_matches() {
-    assert!(include_str!("connect.html").contains(&format!("document.title='{PAGE_TITLE}'")));
+    crate::window::handle() as HWND
 }
 
 #[test]
 #[ignore = "requer a área de notificação do Windows"]
 fn tray_lifecycle() {
     unsafe {
-        let title: Vec<u16> = PAGE_TITLE.encode_utf16().chain([0]).collect();
-        let page = CreateWindowExW(
-            0,
-            w!("STATIC"),
-            title.as_ptr(),
-            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-            0,
-            0,
-            200,
-            200,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null(),
-        );
-        assert_eq!(page_window(), page);
         let tray = Tray::new().unwrap();
         let window = tray.window as HWND;
         // NIM_MODIFY só funciona se o ícone existe.
         assert!(notify(window, NIM_MODIFY));
-        ShowWindow(page, SW_MINIMIZE);
-        assert!(IsIconic(page) != 0);
-        open();
-        assert!(IsIconic(page) == 0);
         drop(tray);
         assert!(IsWindow(window) == 0);
-        DestroyWindow(page);
     }
 }
