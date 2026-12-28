@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 pub fn dialog(kind: &str, text: &str) -> bool {
@@ -18,21 +17,4 @@ pub fn dialog(kind: &str, text: &str) -> bool {
             style | MB_SETFOREGROUND,
         ) == IDYES
     }
-}
-pub fn browser() -> Option<PathBuf> {
-    for path in [
-        r"BraveSoftware\Brave-Browser\Application\brave.exe",
-        r"Microsoft\Edge\Application\msedge.exe",
-        r"Google\Chrome\Application\chrome.exe",
-    ] {
-        for var in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
-            if let Some(dir) = std::env::var_os(var) {
-                let exe = PathBuf::from(dir).join(path);
-                if exe.is_file() {
-                    return Some(exe);
-                }
-            }
-        }
-    }
-    None
 }

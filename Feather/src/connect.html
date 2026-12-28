@@ -1,48 +1,150 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" translate="no">
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect x='3' y='3' width='90' height='90' rx='24' fill='%2314282b'/%3E%3Cpath fill='%239de8c5' d='M26 66Q17 27 74 16Q78 31 68 42L52 48L64 49Q52 66 32 68L22 80L18 76L56 34Q37 47 26 66'/%3E%3C/svg%3E">
 <title>Feather · Teste do Spotify Connect</title>
-<style>body{background:#12191b;color:#eff5ee;font:18px/1.6 system-ui;margin:12vh auto;padding:1rem;max-width:34rem}small{color:#8cdbb8}h1{line-height:1.2}button{font:inherit;border:none;border-radius:.6rem;padding:.4rem 1rem;cursor:pointer}body{margin:6vh auto}[hidden]{display:none!important}article{padding:1.2rem;background:#1b282b;border-radius:1rem;margin-bottom:1rem}a{color:#a2e7c9;display:block;overflow-wrap:anywhere}img{max-width:100%;margin-bottom:.6rem}strong{display:block;font-size:1.25rem;overflow-wrap:anywhere}label{display:block;margin-top:1rem}input{accent-color:#8cdbb8;width:65%;vertical-align:middle}button:disabled{cursor:default}#pause{background:#a2e7c9}aside{color:#ffcb95}form,nav{display:flex;flex-wrap:wrap;gap:.5rem;margin:.8rem 0}form input{flex:1;min-width:8rem;background:#1b282b;color:white;border:1px solid #637578;border-radius:.6rem;padding:.5rem;font:inherit}main button,li a{background:#213336;color:#b9f9d9;font-size:1rem}ul{list-style:none;padding:0}li{border-bottom:1px solid #34494b;padding:.4rem 0;overflow-wrap:anywhere}li button{width:100%;text-align:left;overflow-wrap:anywhere}li a{background:none}main button:hover{background:#304b44}#heading{font-size:1rem}#notice{display:block;color:#ffcb95}summary{cursor:pointer;color:#8cdbb8;font-size:.92rem}#seek{accent-color:#8cdbb8;width:100%}#clock{font-variant-numeric:tabular-nums}#liked{margin:.35rem 0}#pause{margin-left:.5rem}body{margin:2vh auto}h1{font-size:1.5rem;margin:.5rem 0}#transport{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0}#pause{margin:0}button:disabled{opacity:.55}#queue{margin-top:1rem}#queue ol{font-size:1rem;padding-left:1.5rem;overflow-wrap:anywhere}#modes{display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:.8rem}#modes button{font-size:1rem;background:#304b44;color:white}#modes button[aria-pressed=true],#repeat.active{background:#a2e7c9;color:#12191b}</style>
-<small>FEATHER MUSIC · 0.14.0</small>
-<h1>Teste do Spotify Connect</h1>
-<p role="status">Verificando se o Spotify reconhece este computador…</p>
-<article hidden>
-<small id="state" aria-live="polite">SEM FAIXA ATIVA NESTE DISPOSITIVO</small>
-<a hidden target="_blank" rel="noopener noreferrer"><img hidden width="112" alt=""><strong></strong><span></span></a>
-<div id="timeline" hidden><input id="seek" aria-label="Posição na faixa" type="range" min="0" step="1000" disabled><small id="clock"></small></div>
-<div id="transport"><button id="back" disabled>Anterior</button>
-<button id="pause" disabled>Pausar</button>
-<button id="forward" disabled>Próxima</button></div>
-<div id="modes"><button id="shuffle" aria-pressed="false" disabled>Aleatório</button><button id="repeat" disabled>Repetir: desligado</button></div>
-<details id="queue" hidden><summary>A seguir</summary><ol></ol></details>
-<label>Volume <input id="volume" type="range" min="0" max="100" disabled> <output></output></label>
-<aside role="alert"></aside>
-</article>
-<main hidden>
-<small>BIBLIOTECA · SPOTIFY</small>
-<form><input id="query" type="search" aria-label="Pesquisar músicas" placeholder="Música ou artista" required maxlength="120"><button>Buscar</button></form>
-<button id="list">Minhas playlists</button>
-<button id="liked">♥ Músicas curtidas</button>
-<h2 id="heading"></h2>
-<small id="notice" role="status"></small>
-<ul></ul>
-<nav hidden><button id="prev">Anterior</button><button id="next">Próxima</button></nav>
+<style>
+:root{color-scheme:dark;--fundo:#0e1719;--painel:#152124;--realce:#22363a;--linha:#2b3f42;--texto:#eff5ee;--suave:#a3b8b5;--cor:#a2e7c9}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--fundo);color:var(--texto);font:15px/1.45 system-ui,sans-serif;margin:0}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;border-radius:.5rem;padding:.4rem .7rem;cursor:pointer}
+button:hover:enabled{background:var(--realce)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--cor);outline-offset:-2px}
+input[type=range]{accent-color:var(--cor);min-width:0}
+ul,ol{list-style:none;margin:0;padding:0}
+small{color:var(--suave)}
+img,.vazia{flex:none;width:40px;height:40px;border-radius:4px;background:var(--realce);object-fit:contain}
+.vazia{display:grid;place-items:center;color:var(--cor)}
+.texto{flex:1;min-width:0}
+.texto>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#intro{max-width:34rem;margin:20vh auto 0;padding:1rem}
+#intro h1{margin:.3rem 0}
+#sair{display:block;margin:0 auto;background:var(--realce)}
+#app{display:grid;height:100vh;height:100dvh;grid:"lado centro" minmax(0,1fr) "player player" auto/260px minmax(0,1fr)}
+aside{grid-area:lado;display:flex;flex-direction:column;background:var(--painel);padding:.8rem .6rem;min-height:0}
+#marca{padding:0 .5rem .6rem;font-weight:700;font-size:1.05rem}
+#colecoes{flex:1;overflow:auto;min-height:0}
+aside h2{display:flex;align-items:center;justify-content:space-between;font-size:.85rem;color:var(--suave);margin:.6rem 0 .2rem;padding-left:.5rem}
+.item{display:flex;align-items:center;gap:.7rem;width:100%;text-align:left;padding:.4rem .5rem}
+.item[aria-current=true]{background:var(--realce);color:var(--cor)}
+aside footer{border-top:1px solid var(--linha);padding-top:.5rem;font-size:.85rem}
+#metrics{white-space:pre-line;font-variant-numeric:tabular-nums}
+summary{cursor:pointer;color:var(--suave);padding:.2rem .5rem}
+main{grid-area:centro;display:flex;flex-direction:column;min-height:0;min-width:0;padding:.8rem 1.2rem 0}
+form{display:flex;gap:.5rem;max-width:30rem;position:relative}
+#suggestions{position:absolute;z-index:1;top:calc(100% + .3rem);left:0;right:0;background:var(--realce);border:1px solid var(--linha);border-radius:.6rem;padding:.3rem;box-shadow:0 .5rem 1.5rem #0008}
+#suggestions .item{border-radius:.4rem;cursor:pointer}
+#suggestions .item[aria-selected=true],#suggestions .item:hover{background:var(--linha)}
+#query{flex:1;min-width:0;background:var(--painel);border:1px solid var(--linha);border-radius:2rem;padding:.45rem 1rem}
+#heading{font-size:1.6rem;line-height:1.2;margin:1rem 0 .3rem;overflow-wrap:anywhere}
+#notice{color:#ffcb95;min-height:1.45em}
+#rolagem{flex:1;overflow:auto;min-height:0;margin-top:.4rem}
+#tracks li{display:flex;align-items:center;border-radius:.5rem;content-visibility:auto;contain-intrinsic-height:auto 54px}
+#tracks .item{flex:1;min-width:0;font-variant-numeric:tabular-nums}
+#tracks .tocando strong{color:var(--cor)}
+#tracks strong,#lista strong{font-weight:500}
+#more{display:block;margin:.6rem auto}
+#player{grid-area:player;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);align-items:center;gap:1rem;background:var(--painel);border-top:1px solid var(--linha);padding:.6rem 1rem}
+#now{display:flex;align-items:center;gap:.8rem;min-width:0}
+#now img,#now .vazia{width:56px;height:56px}
+#transport{display:flex;justify-content:center;align-items:center;gap:.3rem}
+#player svg{display:block;width:20px;height:20px;fill:currentColor}
+#pause{background:var(--cor);color:#12191b;border-radius:50%;padding:.55rem}
+#pause:hover:enabled{background:#c4f7e0}
+#timeline{display:flex;align-items:center;gap:.6rem}
+#seek{flex:1}
+#clock{font-variant-numeric:tabular-nums}
+#extras{display:flex;justify-content:flex-end;align-items:center;gap:.4rem;position:relative}
+#volume{width:110px}
+.modo{position:relative;color:var(--suave)}
+.modo.ativo{color:var(--cor)}
+.modo.ativo::after{content:"";position:absolute;left:50%;bottom:0;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor}
+#queue summary{list-style:none;border-radius:.5rem;padding:.4rem .7rem}
+#queue summary::-webkit-details-marker{display:none}
+#queue summary:hover{background:var(--realce)}
+#queue[open] summary{color:var(--cor)}
+#queue h2{font-size:.85rem;color:var(--suave);margin:0 0 .3rem}
+#queue div{position:absolute;right:0;bottom:calc(100% + 1rem);width:300px;max-width:90vw;max-height:50vh;overflow:auto;background:var(--realce);border-radius:.6rem;padding:.8rem}
+#queue li{padding:.25rem 0;overflow-wrap:anywhere}
+#warning{grid-column:1/-1;color:#ffcb95;text-align:center}
+#warning:empty{display:none}
+@media(max-width:760px){
+#app{grid:"lado" auto "centro" minmax(0,1fr) "player" auto/minmax(0,1fr)}
+aside{padding:.5rem}
+#marca,aside h2 span,aside footer{display:none}
+#colecoes,#lista{display:flex;gap:.3rem}
+#colecoes{align-items:center;flex:none;overflow:auto}
+#colecoes h2{margin:0;padding:0}
+#colecoes .item{width:auto;max-width:180px;flex:none}
+main{padding:.6rem .6rem 0}
+#heading{font-size:1.25rem;margin:.6rem 0 .2rem}
+#player{grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
+#comando{grid-column:1/-1;grid-row:2}
+#volume{width:80px}
+}
+</style>
+<div id="intro">
+<small>FEATHER MUSIC · 0.16.0</small>
+<h1 id="title">Teste do Spotify Connect</h1>
+<p id="message" role="status">Verificando se o Spotify reconhece este computador…</p>
+</div>
+<div id="app" hidden>
+<aside>
+<div id="marca">Feather Music</div>
+<nav id="colecoes" aria-label="Biblioteca">
+<button id="liked" class="item"><span class="vazia" aria-hidden="true">♥</span><span class="texto"><strong>Músicas curtidas</strong></span></button>
+<h2><span>Playlists</span><button id="list" title="Atualizar playlists" aria-label="Atualizar playlists">↻</button></h2>
+<ul id="lista"></ul>
+<small id="side" role="status"></small>
+<button id="morelists" hidden>Mais playlists</button>
+</nav>
+<footer>
+<details id="perf" hidden><summary>Desempenho local</summary><div id="metrics"></div></details>
+<button id="disconnect">Desconectar</button>
+</footer>
+</aside>
+<main>
+<form id="search"><input id="query" type="search" aria-label="Pesquisar músicas" placeholder="Buscar música ou artista" required maxlength="120" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"><button>Buscar</button><ul id="suggestions" role="listbox" aria-label="Sugestões" hidden></ul></form>
+<h1 id="heading">Sua biblioteca</h1>
+<div id="notice" role="status"></div>
+<div id="rolagem"><ul id="tracks"></ul><button id="more" hidden>Carregar mais</button></div>
 </main>
-<section hidden style="border-block:1px solid #34494b;margin:1.5rem 0;padding:1rem 0">
-<details><summary>Desempenho local</summary>
-<div style="white-space:pre-line;font-size:1rem;font-variant-numeric:tabular-nums"></div>
-</details></section>
-<button id="stop">Cancelar teste</button>
+<section id="player" aria-label="Player">
+<div id="now"><span id="nocover" class="vazia" aria-hidden="true">♪</span><img id="cover" hidden alt=""><span class="texto"><strong id="song">Nada tocando</strong><small id="artist">Escolha uma música</small></span></div>
+<div id="comando">
+<div id="transport">
+<button id="shuffle" class="modo" aria-label="Aleatório" title="Aleatório" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zm.3 9.4-1.4 1.4 3.1 3.2-2 2H20v-5.5l-2 2z"/></svg></button>
+<button id="back" aria-label="Anterior" title="Anterior" disabled><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+<button id="pause" aria-label="Pausar" title="Pausar" disabled><svg viewBox="0 0 24 24"><path id="icon" d="M8 5v14l11-7z"/></svg></button>
+<button id="forward" aria-label="Próxima" title="Próxima" disabled><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+<button id="repeat" class="modo" aria-label="Repetir: não" title="Repetir: não" disabled><svg viewBox="0 0 24 24"><path id="repeaticon" d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+</div>
+<div id="timeline"><input id="seek" aria-label="Posição na faixa" type="range" min="0" max="1" value="0" step="1000" disabled><small id="clock">0:00 / 0:00</small></div>
+</div>
+<div id="extras">
+<details id="queue" hidden><summary aria-label="A seguir" title="A seguir"><svg viewBox="0 0 24 24"><path d="M15 6H3v2h12zm0 4H3v2h12zM3 16h8v-2H3zM17 6v8.2a3 3 0 1 0 2 2.8V8h3V6z"/></svg></summary><div><h2>A seguir</h2><ol id="upcoming"></ol></div></details>
+<input id="volume" aria-label="Volume" title="Volume" type="range" min="0" max="100" disabled><small id="level"></small>
+</div>
+<div id="warning" role="alert"></div>
+</section>
+</div>
+<button id="sair">Cancelar teste</button>
 <script>
 const [mode,key]=location.hash.slice(1).split(':')
 const online=mode==='online' 
 history.replaceState(null,'','/')
-const message=document.querySelector('p'),button=document.querySelector('#stop')
+const $=selector=>document.querySelector(selector)
+const message=$('#message'),button=$('#sair')
 if(online){
  document.title='Feather Music · Spotify Connect'
- document.querySelector('h1').textContent='Spotify Connect'
- button.textContent='Desconectar'
+ $('#title').textContent='Abrindo seu player'
+ message.textContent='Conectando ao Spotify…'
+ button.textContent='Cancelar'
 }
 let player,heartbeat,clock,ended=false,releaseMedia=()=>{}
 function time(ms){
@@ -56,17 +158,16 @@ function finish(text,result='error'){
  clearTimeout(timer)
  clearInterval(heartbeat)
  clearInterval(clock)
- document.querySelector('main').hidden=true
- document.querySelector('article').hidden=true
+ $('#app').hidden=true
+ $('#intro').hidden=false
  releaseMedia()
  player?.disconnect()
  message.textContent=text+' Pode fechar esta janela.'
  button.hidden=true
- document.querySelector('section').hidden=true
  send(result).catch(()=>{})
 }
 const timer=setTimeout(()=>finish('Tempo esgotado.'),45000)
-button.onclick=()=>finish('Sessão encerrada.',online?'stop':'error')
+button.onclick=$('#disconnect').onclick=()=>finish('Sessão encerrada.',online?'stop':'error')
 addEventListener('pagehide',()=>finish('Sessão encerrada.',online?'stop':'error'))
 window.onSpotifyWebPlaybackSDKReady=async()=>{
  try{
@@ -79,17 +180,16 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
   }catch{finish('Falha ao obter ou renovar a autorização. Reabra o Feather.','auth')}
  }
  player=new Spotify.Player({name:online?'Feather Music':'Feather · Diagnóstico',getOAuthToken:requestToken})
- const $=selector=>document.querySelector(selector)
- const pause=$('#pause'),volume=$('#volume'),warning=$('aside')
+ const pause=$('#pause'),volume=$('#volume'),warning=$('#warning')
  async function syncVolume(){
   try{
    const value=await player.getVolume()
    volume.value=Math.round(value*100)
    volume.disabled=false
-   $('output').textContent=volume.value+'%'
+   $('#level').textContent=volume.value+'%'
   }catch{volume.disabled=true;warning.textContent='Volume indisponível.'}
  }
- volume.oninput=()=>$('output').textContent=volume.value+'%'
+ volume.oninput=()=>$('#level').textContent=volume.value+'%'
  volume.onchange=async()=>{
   volume.disabled=true
   try{await player.setVolume(Number(volume.value)/100);warning.textContent=''}
@@ -104,7 +204,10 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
  function controls(){
   const active=!busy&&playback?.track_window?.current_track?.type==='track'
   const blocked=playback?.disallows||{}
-  pause.textContent=playback?.paused?'Retomar':'Pausar'
+  const label=playback?.paused?'Retomar':'Pausar'
+  pause.title=label
+  pause.setAttribute('aria-label',label)
+  $('#icon').setAttribute('d',playback&&!playback.paused?'M7 5h4v14H7zM13 5h4v14h-4z':'M8 5v14l11-7z')
   pause.disabled=!active||!!(playback.paused?blocked.resuming:blocked.pausing)
   back.disabled=!active||!!blocked.skipping_prev
   seek.disabled=!active||!!blocked.seeking
@@ -112,8 +215,13 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
   shuffle.setAttribute('aria-pressed',String(!!playback?.shuffle))
   const mode=playback?.repeat_mode||0
   repeat.disabled=!active||!!(mode!==0?blocked.toggling_repeat_track:blocked.toggling_repeat_context)
-  repeat.className=mode?'active':''
-  repeat.textContent='Repetir: '+['desligado','fila','faixa'][mode]
+  shuffle.className=playback?.shuffle?'modo ativo':'modo'
+  repeat.className=mode?'modo ativo':'modo'
+  const repeating='Repetir: '+['não','fila','faixa'][mode]
+  repeat.title=repeating
+  repeat.setAttribute('aria-label',repeating)
+  // Na repetição de uma faixa, o ícone ganha o número 1.
+  $('#repeaticon').setAttribute('d','M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z'+(mode===2?'M13 15V9h-1l-2 1v1h1.5v4z':''))
   forward.disabled=!active||!!blocked.skipping_next
  }
  async function transport(action){
@@ -164,82 +272,264 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
   }
  }
  releaseMedia=()=>syncMedia(false)
- let current,loading=false
- async function play(item,index){
-  if(ended||loading)return
+ let current,loading=false,pending=null,lists=0,playing=[]
+ const rows=new Map()
+ const notice=$('#notice'),more=$('#more'),liked=$('#liked')
+ // Uma consulta por vez: o último clique feito durante a espera é executado em seguida.
+ async function run(task){
+  if(ended)return
+  if(loading){pending=task;return}
   loading=true
-  const notice=$('#notice')
+  try{return await task()}
+  finally{
+   loading=false
+   const next=pending
+   pending=null
+   if(next)await run(next)
+  }
+ }
+ const play=(item,index,source)=>run(()=>begin(item,index,source))
+ async function begin(item,index,source){
+  if(source!==current)return
   notice.textContent='Preparando o Feather… Autorize o controle no Spotify se solicitado.'
   try{
    await player.activateElement()
    let res=await send('control')
    if(ended)return
    if(res.ok)res=await send('play/'+index+'/'+item.id)
-   if(res.ok)notice.textContent='Solicitação enviada ao Spotify.'
-   else notice.textContent=({401:'Controle não autorizado ou expirado. Tente novamente.',403:'O Spotify restringiu a reprodução.',404:'Dispositivo offline. Reabra o Feather.',409:'Aguarde a consulta anterior.',429:'Aguarde antes de tentar de novo.'})[res.status]||'Não foi possível iniciar a faixa.'
+   notice.textContent=res.ok?'':({401:'Controle não autorizado ou expirado. Tente novamente.',403:'O Spotify restringiu a reprodução.',404:'Dispositivo offline. Reabra o Feather.',409:'Aguarde a consulta anterior.',429:'Aguarde antes de tentar de novo.'})[res.status]||'Não foi possível iniciar a faixa.'
   }catch{notice.textContent='Falha na conexão com o dispositivo.'}
-  finally{loading=false}
+  paginate()
  }
  player.addListener('playback_error',()=>{warning.textContent='O Spotify não conseguiu reproduzir a faixa.'})
 
- async function browse(view,title,offset=0,q=''){
-  if(loading||ended)return
-  loading=true
-  const notice=$('#notice')
-  notice.textContent=view==='liked'?'Consultando curtidas… Se solicitado, autorize a leitura no Spotify.':'Consultando Spotify…'
-  try{
-   const response=await send('library?'+new URLSearchParams({view,offset,q}))
-   if(!response.ok){
-    notice.textContent=view==='liked'&&[401,403].includes(response.status)?'Acesso às curtidas não confirmado. Tente novamente e confira a autorização.':({409:'Aguarde a consulta anterior.',401:'Confira a autorização da biblioteca no navegador e tente novamente.',403:'O Spotify restringiu esta playlist.',404:'Playlist indisponível.',429:'Muitas consultas. Aguarde e tente novamente.'})[response.status]||'Não foi possível consultar o Spotify.'
-    return
+ function cover(url){
+  const image=document.createElement(url?'img':'span')
+  if(url){
+   image.loading='lazy'
+   image.decoding='async'
+   image.alt=''
+   image.src=url
+  }else{
+   image.className='vazia'
+   image.textContent='♪'
+  }
+  return image
+ }
+ function entry(item,detail,tag='button'){
+  const open=document.createElement(tag),text=document.createElement('span'),name=document.createElement('strong')
+  open.className='item'
+  text.className='texto'
+  name.textContent=item.name+(item.explicit?' [E]':'')
+  text.append(name)
+  if(detail){
+   const line=document.createElement('small')
+   line.textContent=detail
+   text.append(line)
+  }
+  open.append(cover(item.image),text)
+  return open
+ }
+ async function load(view,offset,q='',extra={}){
+  const response=await send('library?'+new URLSearchParams({view,offset,q,...extra}))
+  if(!response.ok)throw response.status
+  return response.json()
+ }
+ function select(view){
+  liked.setAttribute('aria-current',String(view==='liked'))
+  for(const row of $('#lista').children)row.children[0].setAttribute('aria-current',String(row.view===view))
+ }
+ function mark(){
+  for(const id of playing)for(const row of rows.get(id)||[])row.className=''
+  const track=playback?.track_window.current_track
+  playing=track?[track.id,track.linked_from?.id].filter(Boolean):[]
+  for(const id of playing)for(const row of rows.get(id)||[])row.className='tocando'
+ }
+ function show(items){
+  const list=$('#tracks'),source=current
+  for(const item of items){
+   const row=document.createElement('li')
+   const start=entry(item,item.artists)
+   const length=document.createElement('small')
+   length.textContent=item.duration?time(item.duration):''
+   start.append(length)
+   start.disabled=!item.playable
+   start.title=item.playable?'Tocar a partir daqui':'Indisponível no Spotify'
+   if(item.playable){
+    const position=current.ids.push(item.id)-1
+    start.onclick=()=>play(item,position,source)
    }
-   const {items,more}=await response.json()
+   row.append(start)
+   rows.set(item.id,[...rows.get(item.id)||[],row])
+   list.append(row)
+  }
+  mark()
+ }
+ function failure(view,status){
+  if(typeof status!=='number')return 'Falha na consulta. Tente novamente.'
+  if(view==='liked'&&[401,403].includes(status))return 'Acesso às curtidas não confirmado. Tente novamente e confira a autorização.'
+  return ({409:'Aguarde a consulta anterior.',401:'Confira a autorização da biblioteca no navegador e tente novamente.',403:'O Spotify restringiu esta playlist.',404:'Playlist indisponível.',429:'Muitas consultas. Aguarde e tente novamente.'})[status]||'Não foi possível consultar o Spotify.'
+ }
+ async function browse(view,title,q='',auto=false){
+  notice.textContent=view==='liked'&&!auto?'Carregando curtidas… Se solicitado, autorize a leitura no Spotify.':'Carregando músicas…'
+  try{
+   const page=await load(view,0,q,auto?{auto:1}:{})
+   if(ended)return false
+   current={view,q,next:page.next,ids:[]}
+   rows.clear()
+   $('#tracks').replaceChildren()
+   $('#rolagem').scrollTop=0
+   $('#heading').textContent=title
+   select(view)
+   show(page.items)
+   notice.textContent=page.items.length?'':'Nenhuma música disponível aqui.'
+   paginate()
+   return true
+  }catch(status){notice.textContent=failure(view,status);return false}
+ }
+ async function extend(){
+  const source=current
+  if(source?.next==null)return
+  more.disabled=true
+  try{
+   const page=await load(source.view,source.next,source.q)
    if(ended)return
-   current={view,title,offset,q}
-   $('#heading').textContent=title+' · Página '+(offset/10+1)
-   const list=$('ul')
-   list.replaceChildren()
-   let index=0
-   for(const item of items){
-    const row=document.createElement('li')
-    const link=document.createElement('a')
-    link.target='_blank'
-    link.rel='noopener noreferrer'
-    const playlist=view==='list'
-    link.href='https://open.spotify.com/'+(playlist?'playlist/':'track/')+item.id
-    if(playlist){
-     const open=document.createElement('button')
-     open.textContent=item.name
-     open.onclick=()=>browse(item.id,item.name)
-     row.append(open)
-     link.textContent='Abrir no Spotify ↗'
-    }else link.textContent=item.name+(item.explicit?' [E]':'')+' — '+item.artists+(item.duration?' · '+time(item.duration):'')+' ↗'
-    row.append(link)
-    if(item.playable){
-     const start=document.createElement('button')
-     start.textContent='▶ Tocar a partir daqui'
-     const position=index++
-     start.onclick=()=>play(item,position)
-     row.append(start)
-    }
+   source.next=page.next
+   show(page.items)
+   notice.textContent=''
+   paginate()
+  }catch(status){notice.textContent=failure(source.view,status)}
+  finally{more.disabled=false}
+ }
+ // Observar de novo após cada página continua o carregamento se a lista ainda não encheu a tela.
+ const observer=globalThis.IntersectionObserver&&new IntersectionObserver(entries=>{
+  if(entries.at(-1).isIntersecting&&!loading)run(extend)
+ },{root:$('#rolagem'),rootMargin:'300px'})
+ function paginate(){
+  more.hidden=current.next==null
+  observer?.disconnect()
+  if(!more.hidden)setTimeout(()=>observer?.observe(more),0)
+ }
+ async function playlists(offset=0){
+  const side=$('#side')
+  side.textContent='Carregando… Se solicitado, autorize a leitura no Spotify.'
+  try{
+   const page=await load('list',offset)
+   if(ended)return []
+   const list=$('#lista')
+   if(!offset)list.replaceChildren()
+   for(const item of page.items){
+    const row=document.createElement('li'),open=entry(item)
+    row.view=item.id
+    open.title=item.name
+    open.onclick=()=>run(()=>browse(item.id,item.name))
+    row.append(open)
     list.append(row)
    }
-   notice.textContent=index?'A fila inclui as músicas disponíveis desta página, a partir da escolhida.':items.length?'':'Nenhum resultado disponível nesta página.'
-   $('nav').hidden=!more&&!offset
-   $('#prev').disabled=!offset
-   $('#next').disabled=!more
-  }catch{notice.textContent='Falha na consulta. Tente novamente.'}
-  finally{loading=false}
+   select(current?.view)
+   lists=page.next
+   $('#morelists').hidden=lists==null
+   side.textContent=offset||page.items.length?'':'Nenhuma playlist na sua conta.'
+   return page.items
+  }catch(status){side.textContent=failure('list',status);return []}
  }
- $('#liked').onclick=()=>browse('liked','Músicas curtidas')
- $('#list').onclick=()=>browse('list','Minhas playlists')
- $('form').onsubmit=e=>{
+ // Abre com músicas na tela: as curtidas, se já autorizadas, ou a primeira playlist acessível.
+ async function start(){
+  const items=await playlists()
+  if(pending||ended)return
+  if(await browse('liked','Músicas curtidas','',true))return
+  for(const item of items.slice(0,3)){
+   if(pending||ended)return
+   if(await browse(item.id,item.name))return
+  }
+  if(!items.length)notice.textContent='Escolha Músicas curtidas ou busque uma música para começar.'
+ }
+ more.onclick=()=>run(extend)
+ liked.onclick=()=>run(()=>browse('liked','Músicas curtidas'))
+ $('#list').onclick=()=>run(()=>playlists())
+ $('#morelists').onclick=()=>run(()=>playlists(lists))
+ const query=$('#query'),suggestions=$('#suggestions')
+ let typing,options=[],active=-1
+ const known=new Map()
+ function closeSuggestions(){
+  clearTimeout(typing)
+  typing=null
+  options=[]
+  highlight(-1)
+  suggestions.hidden=true
+  query.setAttribute('aria-expanded','false')
+ }
+ function highlight(index){
+  active=index
+  options.forEach((option,i)=>option.row.setAttribute('aria-selected',String(i===index)))
+  query.setAttribute('aria-activedescendant',index<0?'':options[index].row.id)
+ }
+ // Abre os resultados da busca e toca a faixa sugerida, com as demais na fila.
+ function choose(item,q){
+  closeSuggestions()
+  query.value=item.name
+  return run(async()=>{
+   if(!await browse('search','Busca por '+q,q))return
+   const index=current.ids.indexOf(item.id)
+   if(index>=0)await begin(item,index,current)
+  })
+ }
+ function suggest(items,q){
+  closeSuggestions()
+  suggestions.replaceChildren()
+  options=items.filter(item=>item.playable).slice(0,6).map((item,i)=>{
+   const row=entry(item,item.artists,'li')
+   row.id='suggestion'+i
+   row.setAttribute('role','option')
+   // Evita que o campo perca o foco, o que fecharia a lista antes do clique.
+   row.onmousedown=e=>e.preventDefault()
+   row.onclick=()=>choose(item,q)
+   suggestions.append(row)
+   return {row,item,q}
+  })
+  highlight(-1)
+  suggestions.hidden=!options.length
+  query.setAttribute('aria-expanded',String(!!options.length))
+ }
+ function scheduleSuggestions(){
+  clearTimeout(typing)
+  const q=query.value.trim()
+  if(q.length<2)return closeSuggestions()
+  if(known.has(q))return suggest(known.get(q),q)
+  const id=typing=setTimeout(async()=>{
+   // As sugestões nunca passam à frente de um clique: esperam a consulta atual.
+   if(loading)return scheduleSuggestions()
+   await run(async()=>{
+    try{
+     const {items}=await load('search',0,q,{suggest:1})
+     if(known.size>=50)known.clear()
+     known.set(q,items)
+     if(typing===id&&!ended)suggest(items,q)
+    }catch{if(typing===id)closeSuggestions()}
+   })
+  },300)
+ }
+ query.oninput=scheduleSuggestions
+ query.onblur=closeSuggestions
+ query.onkeydown=e=>{
+  if(e.isComposing||!options.length)return
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault()
+   const size=options.length+1
+   highlight((active+1+(e.key==='ArrowDown'?1:size-1))%size-1)
+  }else if(e.key==='Enter'&&active>=0){
+   e.preventDefault()
+   return choose(options[active].item,options[active].q)
+  }else if(e.key==='Escape'){
+   e.preventDefault()
+   closeSuggestions()
+  }
+ }
+ $('#search').onsubmit=e=>{
   e.preventDefault()
-  const q=$('#query').value.trim()
-  if(q)return browse('search','Busca por '+q,0,q)
- }
- for(const [selector,step] of [['#prev',-10],['#next',10]]){
-  $(selector).onclick=()=>browse(current.view,current.title,current.offset+step,current.q)
+  closeSuggestions()
+  const q=query.value.trim()
+  if(q)return run(()=>browse('search','Busca por '+q,q))
  }
  let updateClock
  function schedule(){
@@ -253,9 +543,9 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
   const active=track?.type==='track'
   if(track?.id!==playback?.track_window?.current_track?.id)dragging=false
   const duration=state?.duration||track?.duration_ms
-  $('#timeline').hidden=!active||!(duration>0)
+  const timed=active&&duration>0
   updateClock=null
-  if(!$('#timeline').hidden){
+  if(timed){
    seek.max=duration
    const start=performance.now()
    updateClock=()=>{
@@ -264,12 +554,13 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
     return !state.paused&&position<duration
    }
   }
+  else{seek.max=1;seek.value=0;$('#clock').textContent='0:00 / 0:00'}
   schedule()
-  $('#state').textContent=!active?'SEM FAIXA ATIVA NESTE DISPOSITIVO':state.paused?'PAUSADA':'EM REPRODUÇÃO'
   playback=active?state:null
   syncMedia(active)
   controls()
-  const queue=$('ol')
+  mark()
+  const queue=$('#upcoming')
   queue.replaceChildren()
   const upcoming=playback?.track_window.next_tracks||[]
   $('#queue').hidden=!upcoming.length
@@ -278,15 +569,11 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
    row.textContent=[song.name,song.artists?.map(a=>a.name).join(', ')].filter(Boolean).join(' — ')
    queue.append(row)
   }
-  const link=$('a')
-  link.hidden=!active
-  if(!active)return
-  $('strong').textContent=track.name+(track.explicit?' [E]':'')
-  $('span').textContent=(track.artists||[]).map(a=>a.name).join(', ')+' · Spotify'
-  if(/^[a-zA-Z0-9]{22}$/.test(track.id))link.href='https://open.spotify.com/track/'+track.id
-  else link.removeAttribute('href')
-  const img=$('img'),url=track.album?.images?.at(-1)?.url
+  const img=$('#cover'),url=active?track.album?.images?.at(-1)?.url:null
+  $('#song').textContent=active?track.name+(track.explicit?' [E]':''):'Nada tocando'
+  $('#artist').textContent=active?(track.artists||[]).map(a=>a.name).join(', ')+' · Spotify':'Escolha uma música'
   img.hidden=!url?.startsWith('https://')
+  $('#nocover').hidden=!img.hidden
   if(!img.hidden&&img.src!==url)img.src=url
  })
  player.addListener('ready' ,async({device_id})=>{
@@ -300,18 +587,19 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
     if(path==='ping' && response.status===200){
      const line=await response.text()
      if(ended)return
-     document.querySelector('section').hidden=false
-     document.querySelector('details div').textContent=line
+     $('#perf').hidden=false
+     $('#metrics').textContent=line
     }
    }catch{finish('Conexão com o Feather perdida.')}
   }
   await report('ready/'+encodeURIComponent(device_id))
   if(ended)return
-  message.textContent='Feather Music está online. Mantenha esta janela aberta.'
-  $('article').hidden=false
-  $('main').hidden=false
+  $('#intro').hidden=true
+  button.hidden=true
+  $('#app').hidden=false
   syncVolume()
   heartbeat=setInterval(()=>report('ping'),30000)
+  await run(start)
  })
  player.addListener('authentication_error',({message=''})=>{
   if(/invalid token scopes|insufficient scope/i.test(message))finish('O SDK não aceitou as permissões do token (Invalid token scopes).','scopes')

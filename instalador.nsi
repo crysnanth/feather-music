@@ -8,7 +8,7 @@ Target amd64-unicode
 
 !if "${EDICAO}" == "Feather"
   !define ID "FeatherMusic"
-  !define FECHAR "Clique em Desconectar, feche a janela"
+  !define FECHAR "Feche a janela"
 !else
   !define ID "FeatherStandalone"
   !define FECHAR "Feche a janela"
@@ -70,6 +70,22 @@ Function un.onInit
   !insertmacro EsperarFechar
 FunctionEnd
 
+!if "${EDICAO}" == "Feather"
+; Versões antigas do WebView2 abrem a janela, mas o Spotify recusa as músicas. Manter igual a src/window.rs.
+!define WEBVIEW2 "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+Function ConferirWebView2
+  ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\${WEBVIEW2}" "pv"
+  ReadRegStr $1 HKCU "Software\${WEBVIEW2}" "pv"
+  IntOp $0 $0 + 0
+  IntOp $1 $1 + 0
+  ${If} $0 < 156
+  ${AndIf} $1 < 156
+    MessageBox MB_YESNO|MB_ICONQUESTION "O Feather usa o Microsoft WebView2, que falta ou está desatualizado neste computador.$\r$\n$\r$\nBaixar o instalador oficial da Microsoft? Execute-o antes de abrir o Feather." /SD IDNO IDNO +2
+    ExecShell "open" "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+  ${EndIf}
+FunctionEnd
+!endif
+
 Function AtalhoDesktop
   CreateShortcut "$DESKTOP\${NOME}.lnk" "$INSTDIR\${NOME}.exe"
 FunctionEnd
@@ -77,6 +93,9 @@ FunctionEnd
 Section
   SetOutPath "$INSTDIR"
   File "/oname=${NOME}.exe" "${EXE}"
+!if "${EDICAO}" == "Feather"
+  File "/oname=WebView2Loader.dll" "${DLL}"
+!endif
   File "/oname=Leia-me.txt" "${EDICAO}\Windows.txt"
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   CreateShortcut "$SMPROGRAMS\${NOME}.lnk" "$INSTDIR\${NOME}.exe"
@@ -92,6 +111,9 @@ Section
   WriteRegDWORD HKCU "${CHAVE}" NoRepair 1
   SectionGetSize 0 $0
   WriteRegDWORD HKCU "${CHAVE}" EstimatedSize $0
+!if "${EDICAO}" == "Feather"
+  Call ConferirWebView2
+!endif
 SectionEnd
 
 Section Uninstall
@@ -104,6 +126,12 @@ Section Uninstall
   Delete "$SMPROGRAMS\${NOME}.lnk"
   Delete "$INSTDIR\${NOME}.exe"
   Delete "$INSTDIR\Leia-me.txt"
+!if "${EDICAO}" == "Feather"
+  Delete "$INSTDIR\WebView2Loader.dll"
+  ; Dados temporários da janela. Os logins ficam no Gerenciador de Credenciais.
+  RMDir /r "$LOCALAPPDATA\Feather Music\EBWebView"
+  RMDir "$LOCALAPPDATA\Feather Music"
+!endif
   Delete "$INSTDIR\Desinstalar.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${CHAVE}"

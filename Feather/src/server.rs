@@ -1,12 +1,13 @@
 use crate::auth::{SDK_SCOPE, control_entry, credentials, exchange, nonce, renew, sdk_entry, session};
-use crate::library::library_page;
+use crate::library::{library_page, update_queue};
 #[cfg(target_os = "linux")]
 use crate::metrics;
 use crate::playback::{command, mode_params};
 #[cfg(windows)]
-use crate::windows;
-use crate::{Result, desktop};
-use serde_json::Value;
+use crate::window::Window;
+use crate::Result;
+#[cfg(not(windows))]
+use crate::desktop;
 use std::time::{Duration, Instant};
 use tiny_http::{Response, Server};
 
@@ -30,7 +31,7 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
         }
         (credentials(&entry, &data, false)?, None, false)
     };
-    let server = Server::http("127.0.0.1:0")?;
+    let server = std::sync::Arc::new(Server::http("127.0.0.1:0")?);
     let host = server.server_addr().to_string();
     let origin = format!("http://{host}");
     let key = nonce()?;
@@ -43,13 +44,11 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
     let mode = if online { "online" } else { "test" };
     let mut bootstrap = Some(format!("/{}", nonce()?));
     let address = format!("{origin}{}", bootstrap.as_deref().unwrap());
+    #[cfg(windows)]
+    let window = Window::open(&address, server.clone())?;
+    #[cfg(not(windows))]
     if desktop() {
-        #[cfg(windows)]
-        let browser =
-            windows::browser().ok_or("Instale o Brave, Edge ou Chrome para abrir o Feather.")?;
-        #[cfg(not(windows))]
-        let browser = "brave-browser";
-        let mut child = std::process::Command::new(browser)
+        let mut child = std::process::Command::new("brave-browser")
             .arg(format!("--app={address}"))
             .spawn()?;
         std::thread::spawn(move || {
@@ -58,6 +57,9 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
     } else {
         webbrowser::open(&address)?;
     }
+    // O ícone existe até esta função terminar, em qualquer um dos retornos.
+    #[cfg(windows)]
+    let _tray = if online { crate::tray::Tray::new() } else { None };
     let mut connected = false;
     let library = std::sync::Arc::new(std::sync::Mutex::new((
         [None, None],
@@ -70,6 +72,10 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
     while Instant::now() < deadline {
         let Some(req) = server.recv_timeout(deadline.saturating_duration_since(Instant::now()))?
         else {
+            #[cfg(windows)]
+            if window.closed() {
+                return Ok(());
+            }
             break;
         };
         let header = |name: &'static str, value: &str| {
@@ -165,17 +171,7 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
                         return Ok("{}".into());
                     }
                     let page = library_page(&client, pages, &path)?;
-                    let data: Value = serde_json::from_str(&page)?;
-                    *allowed = data["items"]
-                        .as_array()
-                        .ok_or("items")?
-                        .iter()
-                        .filter_map(|v| {
-                            v["playable"]
-                                .as_bool()?
-                                .then(|| v["id"].as_str().map(str::to_owned))?
-                        })
-                        .collect();
+                    update_queue(allowed, &path, &page)?;
                     Ok(page)
                 })();
                 let (status, body) = match result {
@@ -224,6 +220,8 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
         } else if authorized && online && req.url() == "/stop" {
             req.respond(Response::empty(204))?;
             println!("Conexão encerrada.");
+            #[cfg(windows)]
+            window.close();
             return Ok(());
         } else if authorized
             && online
