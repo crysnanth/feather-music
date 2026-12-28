@@ -16,7 +16,7 @@ async function check(mode,event,exit,likedSaved=true){
  const items=view==='list'?[{id:id('p'),name:'Minha lista',playable:false}]:[{id:id(first?'a':'b'),name:view+' '+args.get('q'),artists:'Artist',duration:189000,playable:true,image:'https://i.scdn.co/a'},{id:id('x'),name:'Fora',artists:'',playable:false}]
  return {ok:true,json:async()=>({items,next:first&&view!=='list'?50:null})}
  }
- calls.push(p);return {status:200,ok:exit!=='lost'||p!='/ping',text:async()=>'fake'}},Spotify:{Player:class{
+ calls.push(p);return {status:p==='/ping'&&exit==='close'?202:200,ok:exit!=='lost'||p!='/ping',text:async()=>'fake'}},Spotify:{Player:class{
  constructor(o){token=o.getOAuthToken}
  addListener(e,fn){listeners[e]=fn}
  async connect(){await token(t=>assert.equal(t,'fake'));await listeners[event]({device_id:'test'});return true}
@@ -160,6 +160,8 @@ async function check(mode,event,exit,likedSaved=true){
  assert(el['#seek'].disabled)
  await token(()=>{})
  await ping()
+ if(exit==='close')assert.equal(el['#update'].textContent,'Versão fake pronta. Será instalada ao fechar.')
+ else assert(!el['#update']?.textContent)
  if(exit==='button')el['#disconnect'].onclick()
  else listeners.pagehide()
  assert.deepEqual(calls,['/token','/ready/test','/token','/ping','disconnect',exit==='lost'?'/error':'/stop'])

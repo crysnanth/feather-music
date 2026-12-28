@@ -245,6 +245,13 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
                 req.respond(Response::from_string(line))?;
                 continue;
             }
+            #[cfg(windows)]
+            if req.url() == "/ping"
+                && let Some(version) = crate::update::ready()
+            {
+                req.respond(Response::from_string(version).with_status_code(202))?;
+                continue;
+            }
             req.respond(Response::empty(204))?;
             continue;
         } else if authorized

@@ -32,6 +32,8 @@ aside{grid-area:lado;display:flex;flex-direction:column;background:var(--painel)
 aside h2{display:flex;align-items:center;justify-content:space-between;font-size:.85rem;color:var(--suave);margin:.6rem 0 .2rem;padding-left:.5rem}
 .item{display:flex;align-items:center;gap:.7rem;width:100%;text-align:left;padding:.4rem .5rem}
 .item[aria-current=true]{background:var(--realce);color:var(--cor)}
+#update{display:block;padding:0 .5rem}
+#update:empty{display:none}
 aside footer{border-top:1px solid var(--linha);padding-top:.5rem;font-size:.85rem}
 #metrics{white-space:pre-line;font-variant-numeric:tabular-nums}
 summary{cursor:pointer;color:var(--suave);padding:.2rem .5rem}
@@ -89,7 +91,7 @@ main{padding:.6rem .6rem 0}
 }
 </style>
 <div id="intro">
-<small>FEATHER MUSIC · 0.16.0</small>
+<small>FEATHER MUSIC · 0.17.0</small>
 <h1 id="title">Teste do Spotify Connect</h1>
 <p id="message" role="status">Verificando se o Spotify reconhece este computador…</p>
 </div>
@@ -105,6 +107,7 @@ main{padding:.6rem .6rem 0}
 </nav>
 <footer>
 <details id="perf" hidden><summary>Desempenho local</summary><div id="metrics"></div></details>
+<small id="update" role="status"></small>
 <button id="disconnect">Desconectar</button>
 </footer>
 </aside>
@@ -580,6 +583,7 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
   if(!device_id||ended||heartbeat)return
   if(!online)return finish('O Spotify reconheceu este computador. Dispositivo de teste desconectado.','ready')
   clearTimeout(timer)
+  let updating
   const report=async path=>{
    try{
     const response=await send(path)
@@ -589,6 +593,11 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
      if(ended)return
      $('#perf').hidden=false
      $('#metrics').textContent=line
+    }
+    // No Windows, 202 traz a versão já baixada.
+    if(path==='ping' && response.status===202&&!updating){
+     updating=await response.text()
+     $('#update').textContent='Versão '+updating+' pronta. Será instalada ao fechar.'
     }
    }catch{finish('Conexão com o Feather perdida.')}
   }

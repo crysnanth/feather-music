@@ -7,6 +7,9 @@ mod server;
 mod spotify;
 #[cfg(windows)]
 mod tray;
+#[cfg(any(windows, test))]
+#[cfg_attr(not(windows), allow(dead_code))]
+mod update;
 #[cfg(windows)]
 mod window;
 #[cfg(windows)]
@@ -91,6 +94,8 @@ fn launch() -> Result<()> {
         return connect(&agent, false);
     }
     if desktop() || std::env::args().nth(1).as_deref() == Some("--online") {
+        #[cfg(windows)]
+        update::start();
         return connect(&agent, true);
     }
     let (token, _, _) = session(&agent, &entry, "playlist-read-private")?;
@@ -201,6 +206,10 @@ pub fn start() {
                 &format!("Não foi possível manter a conexão. {e}"),
             );
         }
+        #[cfg(windows)]
+        update::install();
         std::process::exit(1)
     }
+    #[cfg(windows)]
+    update::install();
 }
