@@ -57,6 +57,9 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
     } else {
         webbrowser::open(&address)?;
     }
+    // O ícone existe até esta função terminar, em qualquer um dos retornos.
+    #[cfg(windows)]
+    let _tray = if online { crate::tray::Tray::new() } else { None };
     let mut connected = false;
     let library = std::sync::Arc::new(std::sync::Mutex::new((
         [None, None],

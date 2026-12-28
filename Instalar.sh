@@ -5,7 +5,7 @@ if [ "$(id -u)" = 0 ]; then
  echo 'Execute sem sudo. Apenas o APT pedirá a senha.' >&2
  exit 1
 fi
-sudo apt install ./feather-music_0.15.0-1_amd64.deb
+sudo apt install ./feather-music_0.15.1-1_amd64.deb
 test -x /usr/bin/feather-music
 dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 old="$dir/feather-music.desktop"

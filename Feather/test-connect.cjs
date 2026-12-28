@@ -1,16 +1,17 @@
 const vm=require('node:vm'),assert=require('node:assert/strict')
-const js=require('fs').readFileSync(__dirname+'/src/connect.html','utf8').split('<script>')[1].split('</script>')[0]
+const page=require('fs').readFileSync(__dirname+'/src/connect.html','utf8')
+const js=page.split('<script>')[1].split('</script>')[0]
 async function check(mode,event,exit,likedSaved=true){
  const calls=[],listeners={},button={}
  const el={'#sair':button},library=[]
  const id=c=>c.repeat(22)
  let ping,token,level=.8,paused=false,ticking=false
- const node=()=>({removeAttribute(k){delete this[k]},setAttribute(k,v){this[k]=v},children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]}})
+ const node=()=>({setAttribute(k,v){this[k]=v},children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]}})
  const handlers={}
  const ctx={navigator:{mediaSession:{setActionHandler:(action,fn)=>handlers[action]=fn}},encodeURIComponent,performance,URLSearchParams,location:{hash:'#'+mode+':key'},history:{replaceState(){}},document:{createElement:node,querySelector:s=>el[s]??=node()},window:{},addEventListener:(e,f)=>listeners[e]=f,clearTimeout,setTimeout,setInterval:(f,ms)=>ms===30000?(ping=f):(ticking=true,1),clearInterval(id){if(id===1)ticking=false},fetch:async (p,o)=>{assert.equal(o.headers['X-Feather'],'key');if(p.startsWith('/library?')){
  const args=new URLSearchParams(p.split('?')[1])
  const view=args.get('view'),first=args.get('offset')==='0'
- library.push(view+'@'+args.get('offset')+(args.has('auto')?' auto':''))
+ library.push(view+'@'+args.get('offset')+(args.has('auto')?' auto':'')+(args.has('suggest')?' suggest':''))
  if(args.has('auto')&&!likedSaved)return {ok:false,status:401}
  const items=view==='list'?[{id:id('p'),name:'Minha lista',playable:false}]:[{id:id(first?'a':'b'),name:view+' '+args.get('q'),artists:'Artist',duration:189000,playable:true,image:'https://i.scdn.co/a'},{id:id('x'),name:'Fora',artists:'',playable:false}]
  return {ok:true,json:async()=>({items,next:first&&view!=='list'?50:null})}
@@ -46,7 +47,8 @@ async function check(mode,event,exit,likedSaved=true){
  }
  assert.deepEqual(library,['list@0','liked@0 auto'])
  assert.equal(rows()[0].children[0].children[2].textContent,'3:09')
- assert.match(rows()[0].children[1].href,/spotify.com\/track\//)
+ assert.equal(rows()[0].children.length,1)
+ assert(!/<a\b|open\.spotify\.com/.test(js+page))
  assert(rows()[1].children[0].disabled)
  await rows()[0].children[0].onclick()
  assert.deepEqual(calls.splice(2),['/control','/play/0/'+id('a')])
@@ -63,11 +65,31 @@ async function check(mode,event,exit,likedSaved=true){
  assert.equal(el['#liked']['aria-current'],'false')
  await old.onclick()
  assert.deepEqual(calls.splice(2),[])
- el['#query']={value:'A & B'}
+ el['#query'].value='A & B'
  await el['#search'].onsubmit({preventDefault(){}})
  assert.match(el['#heading'].textContent,/A & B/)
  await rows()[0].children[0].onclick()
  assert.deepEqual(calls.splice(2),['/control','/play/0/'+id('a')])
+ // As sugestões aparecem após uma pausa na digitação e não mudam a lista aberta.
+ library.length=0
+ const field=el['#query'],press=key=>field.onkeydown({key,preventDefault(){}})
+ for(field.value of ['j','ja','jazz'])field.oninput()
+ await new Promise(done=>setTimeout(done,400))
+ assert.deepEqual(library,['search@0 suggest'])
+ assert.equal(el['#suggestions'].hidden,false)
+ assert.equal(el['#suggestions'].children.length,1)
+ assert.match(el['#heading'].textContent,/A & B/)
+ press('ArrowDown')
+ assert.equal(field['aria-activedescendant'],'suggestion0')
+ await press('Enter')
+ assert(el['#suggestions'].hidden)
+ assert.match(el['#heading'].textContent,/jazz/)
+ assert.deepEqual(calls.splice(2),['/control','/play/0/'+id('a')])
+ field.value='jazz'
+ field.oninput()
+ assert.equal(el['#suggestions'].hidden,false)
+ press('Escape')
+ assert(el['#suggestions'].hidden)
  // Durante uma consulta, vale o último clique.
  library.length=0
  const first=el['#liked'].onclick()
@@ -112,6 +134,8 @@ async function check(mode,event,exit,likedSaved=true){
  assert.deepEqual(calls.splice(2),[90000,'/control','/shuffle/true','/control','/repeat/context'])
  for(const [mode,target] of [[1,'track'],[2,'off']]){
   change({paused:true,repeat_mode:mode,shuffle:true,track_window:{current_track:track}})
+  assert.equal(el['#repeat'].title,'Repetir: '+['não','fila','faixa'][mode])
+  assert.equal(el['#shuffle'].className,'modo ativo')
   await el['#repeat'].onclick()
   assert.deepEqual(calls.splice(2),['/control','/repeat/'+target])
  }

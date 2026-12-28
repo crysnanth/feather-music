@@ -82,12 +82,12 @@ fn image(item: &Value) -> Option<&str> {
     images.last()?["url"].as_str().filter(|url| url.starts_with("https://"))
 }
 
-/// Atualiza as faixas que a página pode tocar: a lista de playlists não altera a fila,
+/// Atualiza as faixas que a página pode tocar: playlists e sugestões não alteram a fila,
 /// a primeira página a substitui e as seguintes a completam.
 pub(crate) fn update_queue(allowed: &mut Vec<String>, url: &str, page: &str) -> Result<()> {
     let parsed = Url::parse(&format!("http://localhost{url}"))?;
     let args: std::collections::HashMap<_, _> = parsed.query_pairs().collect();
-    if args.get("view").is_some_and(|view| view == "list") {
+    if args.contains_key("suggest") || args.get("view").is_some_and(|view| view == "list") {
         return Ok(());
     }
     let data: Value = serde_json::from_str(page)?;
@@ -209,6 +209,7 @@ fn fila_por_pagina() {
     update_queue(&mut queue, "/library?view=liked&offset=50", &page("b")).unwrap();
     assert_eq!(queue, ["a", "b"]);
     update_queue(&mut queue, "/library?view=list&offset=0", &page("c")).unwrap();
+    update_queue(&mut queue, "/library?view=search&q=z&offset=0&suggest=1", &page("c")).unwrap();
     assert_eq!(queue, ["a", "b"]);
     update_queue(&mut queue, "/library?view=search&q=z&offset=0", &page("d")).unwrap();
     assert_eq!(queue, ["d"]);
