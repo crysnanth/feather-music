@@ -1,15 +1,21 @@
 Feather Music 0.14.0 • Windows x64
 
-1. Extraia o ZIP para uma pasta permanente, como Documentos\Feather Music.
-2. Abra Feather Music.exe com dois cliques. Não precisa de administrador, Rust ou Spotify Desktop.
+1. Abra Instalar-Feather-Music-0.14.0.exe. Não precisa de administrador, Rust ou Spotify Desktop.
+2. Na última tela, clique em Concluir. O Feather abre e cria um atalho na área de trabalho. Depois, abra pelo atalho ou procure Feather Music no Menu Iniciar.
 3. Autorize o Spotify no navegador e volte à janela do Feather. O primeiro acesso às playlists, às curtidas e aos controles pode solicitar permissões separadas. Se aceitar salvar o login, o aplicativo usa o Gerenciador de Credenciais do Windows. O login do Debian não é transferido.
 4. Na busca, em Minhas playlists ou em Músicas curtidas, escolha Tocar a partir daqui. A fila inclui até dez faixas da página atual. A reprodução pode parar em outro aparelho da mesma conta.
 
 Requisitos
 Conta Premium autorizada no aplicativo do Spotify, internet e navegador com reprodução protegida habilitada. Para a janela dedicada, o Feather procura Brave, Microsoft Edge e Google Chrome nessa ordem, nos diretórios padrão. O navegador padrão abre a página de autorização. A porta local 8888 deve estar livre durante o login.
 
-Atalho e saída
-Para ter um atalho, clique com o botão direito no executável e selecione Fixar em Iniciar, se disponível. Use Desconectar para encerrar a sessão. Para esquecer os logins antes de excluir o programa, feche a janela, abra o PowerShell na pasta extraída e execute:
+Atualizar e sair
+Para atualizar, feche o Feather e abra o instalador novo. Os logins salvos são mantidos. Use Desconectar para encerrar a sessão.
+
+Desinstalar
+Abra Configurações > Aplicativos, procure Feather Music e escolha Desinstalar. O desinstalador pergunta se você também quer apagar os logins do Spotify salvos.
+
+Versão portátil
+O ZIP contém o mesmo programa sem instalação. Extraia para uma pasta permanente e abra Feather Music.exe. Para esquecer os logins, feche a janela, abra o PowerShell na pasta extraída e execute:
 & ".\Feather Music.exe" --logout
 
-O indicador do GNOME e as métricas de processos do Debian não fazem parte desta edição. O executável não tem assinatura digital. Confira a origem e compare o SHA-256 com o arquivo incluído se precisar verificar a integridade da extração. Não desative as proteções do Windows.
+O indicador do GNOME e as métricas de processos do Debian não fazem parte desta edição. O instalador e o executável não têm assinatura digital, por isso o Windows pode exibir um aviso do SmartScreen. Confira a origem. No ZIP, compare o SHA-256 com o arquivo incluído se precisar verificar a integridade da extração. Não desative as proteções do Windows.

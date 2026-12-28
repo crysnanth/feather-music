@@ -55,6 +55,13 @@ rustup target add x86_64-pc-windows-gnu
 cargo build --release --locked --target x86_64-pc-windows-gnu
 ```
 
+Para gerar o instalador do Windows, instale também o NSIS e execute `./gerar-instalador.sh` na pasta Feather. O arquivo `Instalar-Feather-Music-<versão>.exe` fica na raiz do repositório. Ele instala para o usuário atual em `%LOCALAPPDATA%\Programs\Feather Music`, cria o atalho no Menu Iniciar, oferece o da área de trabalho e registra o desinstalador.
+
+```sh
+sudo apt install gcc-mingw-w64-x86-64 nsis
+./gerar-instalador.sh
+```
+
 As métricas do Linux e o indicador do GNOME são específicos do Debian. Consulte também o [medidor de recursos](Medidor/README.md) e o [protótipo de atalhos locais](Atalhos.html).
 
 ## Testes no Windows x64
