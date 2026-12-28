@@ -2,6 +2,10 @@
 
 Player local para Windows e Linux, escrito em Rust com interface Slint e áudio Rodio. Reproduz arquivos do computador sem login, navegador ou acesso à internet. Para o catálogo do Spotify, use o [Feather Music](../README.md#feather-music-para-spotify).
 
+## Instalar no Windows
+
+Abra `Instalar-Feather-Standalone-<versão>.exe` e clique em **Concluir**. Depois, use o atalho da área de trabalho ou procure **Feather Standalone** no Menu Iniciar. Para gerar o instalador, veja [Instaladores do Windows](../README.md#instaladores-do-windows).
+
 ## Uso
 
 1. Abra o aplicativo e clique em **Abrir arquivos**. Escolha um ou vários arquivos MP3, FLAC, Ogg Vorbis ou WAV.

@@ -32,7 +32,20 @@ cargo build --release --locked --manifest-path Feather/Cargo.toml
 cargo build --release --locked --manifest-path Standalone/Cargo.toml
 ```
 
-Cada executável fica em `target/release/` dentro da pasta do respectivo projeto. No Windows com MinGW-w64, o build do Feather para Spotify usa `x86_64-w64-mingw32-windres` para incorporar o ícone.
+Cada executável fica em `target/release/` dentro da pasta do respectivo projeto. No Windows com MinGW-w64, os dois builds usam `x86_64-w64-mingw32-windres` para incorporar o ícone.
+
+### Instaladores do Windows
+
+No Linux, instale o MinGW-w64 e o NSIS e gere o instalador de cada edição a partir da raiz do repositório.
+
+```sh
+sudo apt install gcc-mingw-w64-x86-64 nsis
+rustup target add x86_64-pc-windows-gnu
+./gerar-instalador.sh Feather
+./gerar-instalador.sh Standalone
+```
+
+Os arquivos `Instalar-Feather-Music-<versão>.exe` e `Instalar-Feather-Standalone-<versão>.exe` ficam na raiz. Cada um instala para o usuário atual em `%LOCALAPPDATA%\Programs`, sem pedir administrador, cria o atalho no Menu Iniciar, oferece o da área de trabalho e registra o desinstalador. As duas edições podem ficar instaladas ao mesmo tempo.
 
 ## Desenvolvimento do cliente Spotify
 
@@ -53,13 +66,6 @@ Para compilar para Windows pelo Linux, instale o compilador e o windres do MinGW
 ```sh
 rustup target add x86_64-pc-windows-gnu
 cargo build --release --locked --target x86_64-pc-windows-gnu
-```
-
-Para gerar o instalador do Windows, instale também o NSIS e execute `./gerar-instalador.sh` na pasta Feather. O arquivo `Instalar-Feather-Music-<versão>.exe` fica na raiz do repositório. Ele instala para o usuário atual em `%LOCALAPPDATA%\Programs\Feather Music`, cria o atalho no Menu Iniciar, oferece o da área de trabalho e registra o desinstalador.
-
-```sh
-sudo apt install gcc-mingw-w64-x86-64 nsis
-./gerar-instalador.sh
 ```
 
 As métricas do Linux e o indicador do GNOME são específicos do Debian. Consulte também o [medidor de recursos](Medidor/README.md) e o [protótipo de atalhos locais](Atalhos.html).

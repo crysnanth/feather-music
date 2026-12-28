@@ -1,13 +1,19 @@
-; Instalador do Feather Music para Windows x64. Gere com ./gerar-instalador.sh
+; Instalador das duas edições para Windows x64. Gere com ./gerar-instalador.sh
 Unicode true
 Target amd64-unicode
-!ifndef VERSAO | EXE | SAIDA
+!ifndef EDICAO | NOME | VERSAO | EXE | SAIDA
   !error "Use ./gerar-instalador.sh"
 !endif
 !include MUI2.nsh
 
-!define NOME "Feather Music"
-!define CHAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\FeatherMusic"
+!if "${EDICAO}" == "Feather"
+  !define ID "FeatherMusic"
+  !define FECHAR "Clique em Desconectar, feche a janela"
+!else
+  !define ID "FeatherStandalone"
+  !define FECHAR "Feche a janela"
+!endif
+!define CHAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ID}"
 
 Name "${NOME}"
 OutFile "${SAIDA}"
@@ -25,8 +31,8 @@ VIAddVersionKey FileVersion "${VERSAO}"
 VIAddVersionKey ProductVersion "${VERSAO}"
 VIAddVersionKey LegalCopyright ""
 
-!define MUI_ICON "feather.ico"
-!define MUI_UNICON "feather.ico"
+!define MUI_ICON "Feather\feather.ico"
+!define MUI_UNICON "Feather\feather.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${NOME}.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir o ${NOME} agora"
 ; A segunda caixa da página final cria o atalho na área de trabalho.
@@ -49,7 +55,7 @@ VIAddVersionKey LegalCopyright ""
         FileClose $0
         ${Break}
       ${EndIf}
-      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "O ${NOME} está aberto. Clique em Desconectar, feche a janela e tente novamente." /SD IDCANCEL IDRETRY +3
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "O ${NOME} está aberto. ${FECHAR} e tente novamente." /SD IDCANCEL IDRETRY +3
       SetErrorLevel 2
       Quit
     ${Loop}
@@ -71,7 +77,7 @@ FunctionEnd
 Section
   SetOutPath "$INSTDIR"
   File "/oname=${NOME}.exe" "${EXE}"
-  File "/oname=Leia-me.txt" "Windows.txt"
+  File "/oname=Leia-me.txt" "${EDICAO}\Windows.txt"
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   CreateShortcut "$SMPROGRAMS\${NOME}.lnk" "$INSTDIR\${NOME}.exe"
 
@@ -89,9 +95,11 @@ Section
 SectionEnd
 
 Section Uninstall
+!if "${EDICAO}" == "Feather"
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também os logins do Spotify salvos neste computador?" /SD IDNO IDNO manter
     ExecWait '"$INSTDIR\${NOME}.exe" --logout'
   manter:
+!endif
   Delete "$DESKTOP\${NOME}.lnk"
   Delete "$SMPROGRAMS\${NOME}.lnk"
   Delete "$INSTDIR\${NOME}.exe"
