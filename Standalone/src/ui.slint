@@ -1,4 +1,4 @@
-import { ListView, Slider, LineEdit } from "std-widgets.slint";
+import { ListView, Slider } from "std-widgets.slint";
 
 component Action inherits Rectangle {
     in property <string> label;
@@ -19,33 +19,21 @@ component Action inherits Rectangle {
     area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.pressed(); } }
 }
 
-export struct Track { title: string, artist: string, available: bool }
 
 export component FeatherWindow inherits Window {
     title: "Feather Music · Standalone";
     icon: @image-url("../../Feather/feather.svg");
     preferred-width: 720px;
-    preferred-height: 715px;
+    preferred-height: 585px;
     min-width: 590px;
-    min-height: 610px;
+    min-height: 435px;
     background: #0e1b1e;
     default-font-size: 15px;
-    in property <[Track]> tracks;
-    in property <bool> busy;
-    in property <string> message: "Selecione uma seção ou pesquise no Spotify.";
-    callback browse(string);
-    callback clear-library();
-    in-out property <string> query;
-    in property <bool> is-list;
-    in property <bool> inside-playlist;
-    in property <bool> has-previous;
-    in property <bool> has-next;
-    property <bool> ready: connected && !checking && !busy;
+    in property <[string]> files;
+    in property <int> current: -1;
     callback choose(int);
-    in property <int> selected: -1;
-    in property <int> queue-size;
     in property <string> filename: "Abra uma música do computador";
-    in property <string> local-status: "MP3, FLAC ou OGG  ·  44,1 kHz estéreo";
+    in property <string> local-status: "MP3, FLAC, Ogg Vorbis e WAV";
     in property <string> elapsed: "0:00";
     in property <bool> active;
     in property <bool> paused;
@@ -54,11 +42,6 @@ export component FeatherWindow inherits Window {
     callback open-file();
     callback toggle();
     callback stop-local();
-    callback check-session();
-    in property <bool> checking;
-    in property <bool> connected;
-    in property <string> session-status: "Spotify · sessão não verificada";
-
     VerticalLayout {
         padding: 28px;
         spacing: 18px;
@@ -77,14 +60,14 @@ export component FeatherWindow inherits Window {
                 padding: 18px;
                 spacing: 8px;
                 HorizontalLayout {
-                    Text { text: "PLAYER LOCAL   /   LIBRESPOT"; color: #9de8c5; font-size: 11px; letter-spacing: 1px; }
+                    Text { text: "PLAYER LOCAL"; color: #9de8c5; font-size: 11px; letter-spacing: 1px; }
                     Text { text: root.elapsed; color: #d3ece4; horizontal-alignment: right; }
                 }
                 Text { text: root.filename; color: #effaf5; overflow: elide; font-size: 19px; font-weight: 600; }
                 Text { text: root.local-status; color: #bdd4cf; font-size: 13px; }
                 HorizontalLayout {
                     spacing: 8px;
-                    Action { label: "Abrir arquivo"; primary: true; pressed => { root.open-file(); } }
+                    Action { label: "Abrir arquivos"; primary: true; pressed => { root.open-file(); } }
                     Action { label: !root.active ? "Tocar" : root.paused ? "Retomar" : "Pausar"; enabled: root.has-file; pressed => { root.toggle(); } }
                     Action { label: "Parar"; enabled: root.active; pressed => { root.stop-local(); } }
                     Rectangle { horizontal-stretch: 1; }
@@ -93,76 +76,35 @@ export component FeatherWindow inherits Window {
                 }
             }
         }
-        HorizontalLayout {
-            Text { text: root.session-status; color: #b6cbc9; wrap: word-wrap; horizontal-stretch: 1; font-size: 13px; }
-            Action { label: root.checking ? "Aguarde…" : root.connected ? "Sair e esquecer" : "Entrar e lembrar"; width: 146px; enabled: !root.checking && !root.busy; pressed => { root.check-session(); } }
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            Action { label: "Curtidas"; enabled: root.ready; pressed => { root.browse("liked"); } }
-            Action { label: root.inside-playlist ? "Voltar à lista" : "Playlists"; enabled: root.ready; pressed => { root.browse("lists"); } }
-            LineEdit {
-                text <=> root.query;
-                placeholder-text: "Música ou artista";
-                horizontal-stretch: 1;
-                accepted => { if (root.ready) { root.browse("search"); } }
-            }
-            Action { label: "Buscar"; enabled: root.ready && root.query != ""; primary: true; pressed => { root.browse("search"); } }
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            Text { text: root.message; color: #bdd4cf; overflow: elide; horizontal-stretch: 1; }
-            Action { label: "Anterior"; width: 76px; enabled: root.ready && root.has-previous; pressed => { root.browse("prev"); } }
-            Action { label: "Próxima"; width: 76px; enabled: root.ready && root.has-next; pressed => { root.browse("next"); } }
+        Text {
+            text: "Fila de reprodução  ·  " + root.files.length;
+            font-size: 16px;
+            font-weight: 600;
+            color: #e8f7f3;
         }
         Rectangle {
-            vertical-stretch: 1;
             background: #14282b;
             border-radius: 16px;
             clip: true;
-            if root.tracks.length == 0: VerticalLayout {
-                alignment: center;
-                spacing: 10px;
-                Image { source: @image-url("../../Feather/feather.svg"); height: 82px; image-fit: contain; }
-                Text {
-                    text: root.busy ? "Buscando faixas…" : "Nenhum item para exibir";
-                    horizontal-alignment: center;
-                    color: #bdd4cf;
+            vertical-stretch: 1;
+            if root.files.length == 0: Text {
+                text: "Escolha um ou mais arquivos para começar";
+                horizontal-alignment: center;
+                color: #bdd4cf;
+            }
+            if root.files.length > 0: ListView {
+                for file[i] in root.files: Rectangle {
+                    height: 48px;
+                    background: root.current == i ? #214641 : hit.has-hover ? #193637 : transparent;
+                    HorizontalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        Text { width: 40px; text: i + 1; color: #9de8c5; }
+                        Text { text: file; overflow: elide; color: root.current == i ? #9de8c5 : #effaf5; }
+                    }
+                    hit := TouchArea { mouse-cursor: pointer; clicked => {root.choose(i);} }
                 }
             }
-            if root.tracks.length > 0: ListView {
-                for track[index] in root.tracks: HorizontalLayout {
-                    height: 64px;
-                    padding-left: 18px;
-                    padding-right: 18px;
-                    Text { text: index + 1; color: #86bfae; width: 36px; }
-                    VerticalLayout {
-                        padding-top: 10px;
-                        padding-bottom: 10px;
-                        Text { text: track.title; overflow: elide; color: #f2faf6; font-weight: 600; }
-                        Text { text: track.artist; overflow: elide; color: #a6c2bf; font-size: 13px; }
-                    }
-                    Rectangle {
-                        width: 104px;
-                        Text {
-                            text: root.is-list ? "Abrir" : !track.available ? "Indisponível" : root.selected == index ? "Início da fila" : "Fila daqui";
-                            color: !track.available ? #93b0ae : pick.has-hover ? #ffffff : #9de8c5;
-                            horizontal-alignment: center;
-                            font-size: 13px;
-                        }
-                        pick := TouchArea {
-                            enabled: root.ready && track.available;
-                            mouse-cursor: pointer;
-                            clicked => { root.choose(index); }
-                        }
-                    }
-                }
-            }
-        }
-        Text {
-            text: (root.queue-size > 0 ? "Fila: " + root.queue-size + "  ·  " : "") + "Spotify · Somente consulta, sem streaming";
-            color: #93b0ae;
-            font-size: 13px;
         }
     }
 }

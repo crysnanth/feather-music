@@ -1,23 +1,42 @@
 # Feather Music
 
-O player principal usa o **Spotify Web Playback SDK**. No Windows, abra `Feather/target/release/feather.exe` após compilar. Escolha uma faixa na busca, nas curtidas ou em uma playlist e clique em **Tocar a partir daqui**. Mantenha a janela aberta durante a reprodução.
+Escolha o player de acordo com a origem das músicas. Os dois projetos são compilados separadamente.
 
-O executável de [Standalone](Standalone/README.md) abre o mesmo player por padrão. Para usar o protótipo Slint com arquivos locais, passe `--local`.
+| Edição | Para ouvir | Requisitos de uso | Executável no Windows |
+| --- | --- | --- | --- |
+| [Feather Music](Feather/) | Spotify, incluindo busca, playlists e curtidas | Spotify Premium, conta autorizada, internet e navegador com reprodução protegida | `feather.exe` |
+| [Feather Standalone](Standalone/README.md) | Arquivos locais MP3, FLAC, Ogg Vorbis e WAV | Arquivos de áudio e uma saída de som. Funciona offline, sem conta e sem navegador | `feather-standalone.exe` |
 
-Cliente pessoal em Rust para Debian 13 e Windows x64. Usa Spotify Connect e o Web Playback SDK em uma janela dedicada do navegador. Requer Spotify Premium e uma conta autorizada no aplicativo do Spotify.
+## Feather Music para Spotify
 
-## Instalação
+O aplicativo usa o Web Playback SDK oficial em uma janela dedicada. No Windows, procura Brave, Edge ou Chrome. No Debian, o atalho usa Brave. Consulte os pacotes disponíveis em [Releases](https://github.com/crysnanth/feather-music/releases).
 
-Baixe os pacotes em [Releases](https://github.com/crysnanth/feather-music/releases). A edição Debian usa Brave. A edição portátil para Windows procura Brave, Edge ou Chrome. As credenciais são salvas no cofre do sistema quando você autoriza. Cada sistema exige seu próprio login.
+1. Abra o Feather e autorize sua conta no site do Spotify. Você pode salvar o login no cofre do sistema.
+2. Busque uma música ou abra **Minhas playlists** ou **Músicas curtidas**. O Spotify pode solicitar permissões separadas de leitura e controle.
+3. Clique em **Tocar a partir daqui**. A fila inclui as faixas disponíveis da página a partir da escolhida. A reprodução pode ser transferida de outro dispositivo. Mantenha a janela aberta.
 
-- [Guia Debian](Feather/LEIAME.md)
-- [Guia Windows](Feather/Windows.txt)
-- [Medidor de recursos](Medidor/README.md)
-- [Protótipo de atalhos locais](Atalhos.html)
+Consulte os guias de [Windows](Feather/Windows.txt) e [Debian](Feather/LEIAME.md).
 
-## Desenvolvimento
+## Feather Standalone para músicas locais
 
-Use Rust com suporte à edição 2024, Cargo e Node.js para os testes da interface. O Client ID do Spotify é o identificador público do aplicativo. O fluxo PKCE usa a URL de retorno `http://127.0.0.1:8888/callback`. Não adicione segredos nem tokens ao repositório.
+Abra **Abrir arquivos** e escolha uma ou mais músicas. A reprodução começa na primeira faixa e segue a ordem da fila. Clique em uma faixa para mudar de música. Não é preciso passar `--local`.
+
+Veja o [guia do Standalone](Standalone/README.md) para compilar e abrir arquivos pela linha de comando.
+
+## Compilar a partir do código
+
+Use Rust estável com suporte à edição 2024 e Cargo. A partir da raiz do repositório, execute o comando da edição desejada.
+
+```sh
+cargo build --release --locked --manifest-path Feather/Cargo.toml
+cargo build --release --locked --manifest-path Standalone/Cargo.toml
+```
+
+Cada executável fica em `target/release/` dentro da pasta do respectivo projeto. No Windows com MinGW-w64, o build do Feather para Spotify usa `x86_64-w64-mingw32-windres` para incorporar o ícone.
+
+## Desenvolvimento do cliente Spotify
+
+Use Node.js para os testes da interface. O Client ID do Spotify é o identificador público do aplicativo. O fluxo PKCE usa a URL de retorno `http://127.0.0.1:8888/callback`. Não adicione segredos nem tokens ao repositório.
 
 ```sh
 cd Feather
@@ -36,7 +55,7 @@ rustup target add x86_64-pc-windows-gnu
 cargo build --release --locked --target x86_64-pc-windows-gnu
 ```
 
-As métricas do Linux e o indicador do GNOME são específicos do Debian.
+As métricas do Linux e o indicador do GNOME são específicos do Debian. Consulte também o [medidor de recursos](Medidor/README.md) e o [protótipo de atalhos locais](Atalhos.html).
 
 ## Testes no Windows x64
 

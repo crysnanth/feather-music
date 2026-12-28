@@ -1,5 +1,5 @@
 use librespot_core::{Session, SessionConfig, authentication::Credentials};
-#[path = "../../../../src/oauth.rs"]
+#[path = "../oauth.rs"]
 mod oauth;
 use oauth::CLIENT;
 use std::time::Duration;

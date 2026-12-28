@@ -19,7 +19,7 @@ use windows::dialog;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 fn desktop() -> bool {
-    cfg!(windows) || cfg!(feature = "desktop-default") || std::env::args().nth(1).as_deref() == Some("--desktop")
+    cfg!(windows) || std::env::args().nth(1).as_deref() == Some("--desktop")
 }
 #[cfg(not(windows))]
 fn dialog(kind: &str, text: &str) -> bool {

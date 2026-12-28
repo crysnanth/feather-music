@@ -10,11 +10,11 @@ Execute os comandos no diretório do programa. Se o ZIP perder as permissões, u
 
 No modo online, o Debian mostra métricas na aba e no terminal a cada sinal de presença (aproximadamente 30 segundos, sujeito às restrições do navegador). A memória PSS distribui páginas compartilhadas entre os processos. A CPU é calculada pela variação dos tempos de execução no intervalo. 100% representa um núcleo lógico. Quando processos mudam, a CPU parcial inclui apenas aqueles presentes nas duas amostras. A variação do Brave soma todas as abas e extensões e pode ser negativa. A primeira amostra começa antes de abrir a aba do Connect. O modo --medir começa na abertura do medidor.
 
-As credenciais são opcionais e ficam no cofre do sistema. Nunca compartilhe tokens, códigos ou URLs de autenticação. A biblioteca e o Connect usam permissões separadas. Para compilar com Rust e Cargo, use `cargo build --release --locked`. O executável incluído é para Debian x86-64. O Windows não foi testado.
+As credenciais são opcionais e ficam no cofre do sistema. Nunca compartilhe tokens, códigos ou URLs de autenticação. A biblioteca e o Connect usam permissões separadas. Para compilar com Rust e Cargo, use `cargo build --release --locked`. O executável incluído é para Debian x86-64. Para Windows, consulte Windows.txt.
 
 Na aba online, a faixa, a capa e o artista aparecem quando o SDK informa uma música ativa neste dispositivo. Pausar fica disponível durante a reprodução permitida. O volume afeta apenas o dispositivo Feather. O botão Tocar a partir daqui direciona a faixa para esta janela. O teste rápido --connect continua independente.
 
-Na aba online, use Minhas playlists para listar e abrir playlists ou Buscar para pesquisar músicas pelo título ou artista. Os resultados são carregados em páginas de dez entradas. Links com ↗ abrem o Spotify em outra aba. O login salvo da biblioteca é necessário para essas consultas. A chave de acesso à biblioteca permanece no processo Rust.
+Na aba online, use Minhas playlists para listar e abrir playlists ou Buscar para pesquisar músicas pelo título ou artista. Os resultados são carregados em páginas de dez entradas. Links com ↗ abrem o Spotify em outra aba. Autorize a leitura quando solicitado. Para reproduzir uma faixa da busca, clique em Tocar a partir daqui. A chave de acesso à biblioteca permanece no processo Rust.
 
 ## Janela dedicada no Debian
 
