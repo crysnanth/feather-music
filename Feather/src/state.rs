@@ -1,0 +1,164 @@
+//! Último volume e última música, guardados em um arquivo local para a próxima abertura.
+use crate::Result;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+
+pub(crate) struct State {
+    path: Option<PathBuf>,
+    data: Value,
+}
+
+fn file() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let folder = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Feather Music");
+    #[cfg(not(windows))]
+    let folder = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/state")))?
+        .join("feather-music");
+    Some(folder.join("estado.json"))
+}
+
+fn is_id(id: &str) -> bool {
+    id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+impl State {
+    pub(crate) fn load() -> Self {
+        Self::open(file())
+    }
+
+    // Um arquivo ausente ou danificado equivale à primeira abertura.
+    fn open(path: Option<PathBuf>) -> Self {
+        let data = path
+            .as_ref()
+            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|text| serde_json::from_slice(&text).ok())
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}));
+        Self { path, data }
+    }
+
+    /// O que a página precisa para se restaurar, sem a fila.
+    pub(crate) fn page(&self) -> String {
+        json!({
+            "volume": self.data["volume"],
+            "track": self.data["track"],
+            "position": self.data["position"],
+        })
+        .to_string()
+    }
+
+    /// Junta o que a página enviou ao que já estava guardado.
+    pub(crate) fn update(&mut self, body: &str) -> Result<()> {
+        let new: Value = serde_json::from_str(body)?;
+        let mut data = self.data.clone();
+        if let Some(volume) = new["volume"].as_u64().filter(|volume| *volume <= 100) {
+            data["volume"] = volume.into();
+        }
+        if new["track"]["id"].as_str().is_some_and(is_id) {
+            data["track"] = new["track"].clone();
+            data["position"] = new["position"].as_u64().unwrap_or(0).into();
+        }
+        self.save(data)
+    }
+
+    /// Guarda a fila enviada ao Spotify, para a música voltar com as seguintes.
+    pub(crate) fn queue(&mut self, command: &Value) -> Result<()> {
+        let mut data = self.data.clone();
+        data["queue"] = command["uris"].clone();
+        self.save(data)
+    }
+
+    /// Comando que retoma a última música de onde parou.
+    pub(crate) fn resume(&self) -> Result<Value> {
+        let id = self.data["track"]["id"]
+            .as_str()
+            .filter(|id| is_id(id))
+            .ok_or("Nenhuma música guardada")?;
+        let uri = format!("spotify:track:{id}");
+        let position = self.data["position"].as_u64().unwrap_or(0);
+        let found = self.data["queue"]
+            .as_array()
+            .and_then(|queue| Some((queue, queue.iter().position(|item| *item == uri)?)));
+        // Uma música iniciada em outro aparelho não está na fila e volta sozinha.
+        Ok(match found {
+            Some((queue, index)) => {
+                json!({"uris":queue,"offset":{"position":index},"position_ms":position})
+            }
+            None => json!({"uris":[uri],"position_ms":position}),
+        })
+    }
+
+    // A troca de nome evita um arquivo pela metade se o programa for interrompido.
+    fn save(&mut self, data: Value) -> Result<()> {
+        if data == self.data {
+            return Ok(());
+        }
+        self.data = data;
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        let draft = path.with_extension("tmp");
+        std::fs::write(&draft, self.data.to_string())?;
+        std::fs::rename(draft, path)?;
+        Ok(())
+    }
+}
+
+/// Apaga a última música junto com os logins.
+pub(crate) fn forget() -> Result<()> {
+    match file().map(std::fs::remove_file) {
+        Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+#[test]
+fn state_survives_reopening() {
+    let folder = std::env::temp_dir().join(format!("feather-estado-{}", std::process::id()));
+    let path = folder.join("estado.json");
+    let (a, b) = ("a".repeat(22), "b".repeat(22));
+    let mut state = State::open(Some(path.clone()));
+    assert!(state.resume().is_err());
+    assert_eq!(
+        state.page(),
+        r#"{"position":null,"track":null,"volume":null}"#
+    );
+    let uris = [&a, &b].map(|id| format!("spotify:track:{id}"));
+    state.queue(&json!({"uris":uris})).unwrap();
+    state
+        .update(&json!({"volume":35,"track":{"id":b,"name":"Teste"},"position":65000}).to_string())
+        .unwrap();
+    // Valores inválidos ou ausentes não apagam os anteriores.
+    state
+        .update(r#"{"volume":101,"track":{"id":"../x"},"position":1}"#)
+        .unwrap();
+    state.update("{}").unwrap();
+    assert!(state.update("").is_err());
+
+    let mut state = State::open(Some(path.clone()));
+    let page: Value = serde_json::from_str(&state.page()).unwrap();
+    assert_eq!(page["volume"], 35);
+    assert_eq!(page["track"]["name"], "Teste");
+    assert!(page.get("queue").is_none());
+    assert_eq!(
+        state.resume().unwrap(),
+        json!({"uris":uris,"offset":{"position":1},"position_ms":65000})
+    );
+    let other = "c".repeat(22);
+    state
+        .update(&json!({"track":{"id":other},"position":5}).to_string())
+        .unwrap();
+    assert_eq!(
+        state.resume().unwrap(),
+        json!({"uris":[format!("spotify:track:{other}")],"position_ms":5})
+    );
+    std::fs::write(&path, "{\"volume\":").unwrap();
+    assert!(State::open(Some(path)).resume().is_err());
+    std::fs::remove_dir_all(folder).unwrap();
+}

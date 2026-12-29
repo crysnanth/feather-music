@@ -3,11 +3,13 @@ use crate::library::{library_page, update_queue};
 #[cfg(target_os = "linux")]
 use crate::metrics;
 use crate::playback::{command, mode_params};
+use crate::state::State;
 #[cfg(windows)]
 use crate::window::Window;
 use crate::Result;
 #[cfg(not(windows))]
 use crate::desktop;
+use std::io::Read;
 use std::time::{Duration, Instant};
 use tiny_http::{Response, Server};
 
@@ -66,11 +68,12 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
         None::<String>,
         Vec::<String>::new(),
     )));
+    let state = std::sync::Arc::new(std::sync::Mutex::new(State::load()));
     let mut device = String::new();
     let mut deadline = Instant::now() + Duration::from_secs(65);
     let mut issued = false;
     while Instant::now() < deadline {
-        let Some(req) = server.recv_timeout(deadline.saturating_duration_since(Instant::now()))?
+        let Some(mut req) = server.recv_timeout(deadline.saturating_duration_since(Instant::now()))?
         else {
             #[cfg(windows)]
             if window.closed() {
@@ -105,6 +108,20 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
             && req.method() == &tiny_http::Method::Post
             && header("Origin", &origin)
             && header("X-Feather", &key);
+        // A página envia o volume e a música ao mudar, a cada ping e ao fechar.
+        if authorized && online && matches!(req.url(), "/save" | "/ping" | "/stop") {
+            let mut body = String::new();
+            if req.as_reader().take(16384).read_to_string(&mut body).is_ok()
+                && !body.is_empty()
+                && let Err(e) = state.lock().unwrap().update(&body)
+            {
+                eprintln!("Falha ao guardar o volume e a música: {e}");
+            }
+            if req.url() == "/save" {
+                req.respond(Response::empty(204))?;
+                continue;
+            }
+        }
         if authorized && online && issued && !connected && req.url().starts_with("/ready/") {
             let id = &req.url()[7..];
             if id.is_empty()
@@ -124,11 +141,12 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
             && (req.url().starts_with("/library?")
                 || req.url().starts_with("/play/")
                 || mode_params(req.url()).is_some()
-                || req.url() == "/control")
+                || matches!(req.url(), "/control" | "/resume"))
         {
             let target = device.clone();
             let cache = library.clone();
             let client = agent.clone();
+            let state = state.clone();
             // O consentimento das curtidas pode demorar. Mantenha o Connect respondendo.
             std::thread::spawn(move || {
                 let Ok(mut tokens) = cache.try_lock() else {
@@ -148,7 +166,7 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
                         return Ok("{}".into());
                     }
                     let mode = mode_params(&path);
-                    if path.starts_with("/play/") || mode.is_some() {
+                    if path.starts_with("/play/") || path == "/resume" || mode.is_some() {
                         let endpoint = mode.map_or("play", |(name, _)| name);
                         let request = client
                             .put(format!("https://api.spotify.com/v1/me/player/{endpoint}"))
@@ -157,16 +175,26 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
                                 "Authorization",
                                 format!("Bearer {}", control.as_deref().ok_or("login")?),
                             );
-                        let response = if let Some((_, state)) = mode {
-                            request.query("state", state).send_empty()
-                        } else {
-                            request.send_json(command(allowed, &path[6..], &target)?)
+                        let body = match mode {
+                            Some(_) => None,
+                            None if path == "/resume" => Some(state.lock().unwrap().resume()?),
+                            None => Some(command(allowed, &path[6..], &target)?),
+                        };
+                        let response = match (&body, mode) {
+                            (Some(body), _) => request.send_json(body),
+                            (None, Some((_, value))) => request.query("state", value).send_empty(),
+                            (None, None) => return Err("play".into()),
                         };
                         if matches!(response, Err(ureq::Error::StatusCode(401))) {
                             *control = None;
                         }
                         if !response?.status().is_success() {
                             return Err("play".into());
+                        }
+                        if let Some(body) = body
+                            && let Err(e) = state.lock().unwrap().queue(&body)
+                        {
+                            eprintln!("Falha ao guardar a fila: {e}");
                         }
                         return Ok("{}".into());
                     }
@@ -199,11 +227,15 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
             });
             continue;
         }
+        let restored;
         let (content, mime) = if valid
             && req.method() == &tiny_http::Method::Get
             && req.url() == "/"
         {
             (include_str!("connect.html"), "text/html; charset=utf-8")
+        } else if authorized && online && req.url() == "/state" {
+            restored = state.lock().unwrap().page();
+            (restored.as_str(), "application/json")
         } else if authorized && (!issued || online) && req.url() == "/token" {
             if issued {
                 let old = refresh
