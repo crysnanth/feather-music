@@ -10,11 +10,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const EXE: &str = if cfg!(windows) {
+pub const EXE: &str = if cfg!(windows) {
     "soloist.exe"
 } else {
     "soloist"
 };
+
+/// Nome na lista de aparelhos do Spotify.
+pub const NAME: &str = "Feather Music";
 
 #[derive(Clone, Default)]
 pub struct Remote {
@@ -59,6 +62,12 @@ impl Remote {
     }
 }
 
+pub enum Event {
+    Message(Value),
+    /// O Soloist parou. O código existe se o processo terminou sozinho.
+    Stopped(Option<i32>),
+}
+
 pub struct Soloist {
     child: Arc<Mutex<Child>>,
     remote: Remote,
@@ -67,22 +76,21 @@ pub struct Soloist {
 }
 
 impl Soloist {
-    /// `event` recebe cada mensagem e, se a conexão cair, um último texto com o motivo.
+    /// `event` recebe cada mensagem e, se a conexão cair, um último aviso.
     pub fn start(
         volume: u64,
         remote: Remote,
-        event: impl Fn(std::result::Result<Value, String>) + Send + 'static,
+        event: impl Fn(Event) + Send + 'static,
     ) -> Result<Self> {
         let folder = folder().ok_or("Pasta do Soloist indisponível")?;
-        let exe = find(&folder, 3)
-            .ok_or_else(|| format!("O Spotify Soloist não está em {}.", folder.display()))?;
+        let exe = program(&folder).ok_or("O Spotify Soloist não foi baixado.")?;
         let data = folder.join("dados");
         let port = data.join("ws.port");
         // Um arquivo deixado por outra execução apontaria para a porta errada.
         let _ = std::fs::remove_file(&port);
         let mut command = Command::new(exe);
         command
-            .args(["--device-name", "Feather Nativo", "--ws", "127.0.0.1:0"])
+            .args(["--device-name", NAME, "--ws", "127.0.0.1:0"])
             .args([
                 "--cache-size",
                 "512",
@@ -100,9 +108,7 @@ impl Soloist {
             } else {
                 Stdio::null()
             });
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // CREATE_NO_WINDOW
-        let child = command.spawn()?;
+        let child = quiet(&mut command).spawn()?;
         #[cfg(windows)]
         let job = job(&child);
         let child = Arc::new(Mutex::new(child));
@@ -110,12 +116,13 @@ impl Soloist {
         std::thread::Builder::new()
             .stack_size(256 * 1024)
             .spawn(move || {
-                let error = listen(&port, &process, &link, &event)
-                    .err()
-                    .map_or("conexão encerrada".into(), |e| e.to_string());
+                if let Err(e) = listen(&port, &process, &link, &event) {
+                    eprintln!("Soloist: {e}");
+                }
                 *link.stream.lock().unwrap() = None;
                 link.set_active(false);
-                event(Err(error));
+                let status = process.lock().unwrap().try_wait().ok().flatten();
+                event(Event::Stopped(status.and_then(|status| status.code())));
             })?;
         Ok(Self {
             child,
@@ -123,6 +130,14 @@ impl Soloist {
             #[cfg(windows)]
             job,
         })
+    }
+}
+
+#[cfg(windows)]
+impl Soloist {
+    /// Mostra o Feather na lista de aparelhos do celular.
+    pub fn announce(&self) -> crate::announce::Announcement {
+        crate::announce::Announcement::start(NAME, self.job)
     }
 }
 
@@ -160,42 +175,44 @@ fn job(child: &Child) -> isize {
     }
 }
 
-// O protótipo usa a pasta do teste, que já tem a chave e o pareamento.
-fn folder() -> Option<PathBuf> {
-    std::env::var_os("FEATHER_SOLOIST")
-        .map(PathBuf::from)
-        .or_else(|| {
-            Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("FeatherTesteSoloist"))
-        })
-}
-fn find(folder: &Path, depth: u8) -> Option<PathBuf> {
-    let direct = folder.join(EXE);
-    if direct.is_file() {
-        return Some(direct);
+/// Programa, chave e conexão do Soloist. A pasta do teste, se existir, já está conectada.
+pub fn folder() -> Option<PathBuf> {
+    if let Some(folder) = std::env::var_os("FEATHER_SOLOIST") {
+        return Some(folder.into());
     }
-    let inner = depth.checked_sub(1)?;
-    std::fs::read_dir(folder)
-        .ok()?
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .find_map(|entry| find(&entry.path(), inner))
+    #[cfg(windows)]
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    #[cfg(not(windows))]
+    let local = PathBuf::from(std::env::var_os("HOME")?).join(".local/share");
+    let test = local.join("FeatherTesteSoloist");
+    Some(if program(&test).is_some() {
+        test
+    } else {
+        local.join(crate::DATA.0).join("Soloist")
+    })
+}
+pub fn program(folder: &Path) -> Option<PathBuf> {
+    [folder.join("programa").join(EXE), folder.join(EXE)]
+        .into_iter()
+        .find(|path| path.is_file())
+}
+/// Evita que o Soloist abra uma janela de terminal.
+pub fn quiet(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(command, 0x0800_0000); // CREATE_NO_WINDOW
+    command
 }
 
 fn listen(
     port: &Path,
     child: &Mutex<Child>,
     remote: &Remote,
-    event: &impl Fn(std::result::Result<Value, String>),
+    event: &impl Fn(Event),
 ) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(30);
     let stream = loop {
-        if let Some(status) = child.lock().unwrap().try_wait()? {
-            return Err(match status.code() {
-                Some(10) => "esta versão do Soloist venceu e precisa ser baixada de novo".into(),
-                Some(code) => format!("o Soloist fechou ao abrir (código {code})"),
-                None => "o Soloist fechou ao abrir".into(),
-            }
-            .into());
+        if child.lock().unwrap().try_wait()?.is_some() {
+            return Err("fechou ao abrir".into());
         }
         if let Some(number) = std::fs::read_to_string(port)
             .ok()
@@ -241,7 +258,7 @@ fn listen(
                 message.extend(body);
                 if end {
                     if let Ok(value) = serde_json::from_slice(&message) {
-                        event(Ok(value));
+                        event(Event::Message(value));
                     }
                     message.clear();
                 }

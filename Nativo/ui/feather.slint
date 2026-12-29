@@ -101,6 +101,85 @@ component Icone inherits Rectangle {
     area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+component Principal inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 38px;
+    border-radius: 19px;
+    background: enabled && area.has-hover ? #c4f7e0 : Cor.cor;
+    opacity: enabled ? 1 : 0.45;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        Text { text: root.text; color: #12191b; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+    }
+    area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Conexao inherits Rectangle {
+    in property <int> step;
+    in property <bool> busy;
+    in property <string> error;
+    in property <string> device;
+    callback main(string);
+    callback link();
+    callback skip();
+    background: Cor.fundo;
+    TouchArea { }
+    VerticalLayout {
+        x: (root.width - self.width) / 2;
+        width: 520px;
+        alignment: center;
+        spacing: 14px;
+        Text { text: "PRIMEIRA CONEXÃO · PASSO " + root.step + " DE 3"; color: Cor.suave; font-size: 13px; }
+        Text {
+            text: root.step == 1 ? "Baixe o player do Spotify" : root.step == 2 ? "Crie sua chave" : "Conecte pelo celular";
+            color: Cor.texto;
+            font-size: 28px;
+            font-weight: 700;
+        }
+        Text {
+            text: root.step == 1 ? "O Feather toca as músicas com o Spotify Soloist, um programa oficial do Spotify. Ele será baixado direto do Spotify (cerca de 10 MB). Sua conta precisa ser Premium."
+                : root.step == 2 ? "1. Abra a página do Spotify e crie uma chave do Soloist.\n2. Copie a chave e cole abaixo. Ela fica guardada só neste computador: não a envie a ninguém."
+                : "1. Deixe o celular na mesma rede Wi-Fi deste computador.\n2. No Spotify do celular, toque uma música e abra a lista de aparelhos.\n3. Escolha " + root.device + ".\n\nSe o Windows perguntar, permita o acesso à rede. Só é preciso fazer isso uma vez.";
+            color: Cor.texto;
+            wrap: word-wrap;
+        }
+        if root.step == 2: Rectangle {
+            height: 38px;
+            border-radius: 19px;
+            background: Cor.painel;
+            border-width: key.has-focus ? 2px : 1px;
+            border-color: key.has-focus ? Cor.cor : Cor.linha;
+            clip: true;
+            key := TextInput {
+                x: 16px;
+                width: parent.width - 32px;
+                height: 100%;
+                color: Cor.texto;
+                input-type: password;
+                single-line: true;
+                vertical-alignment: center;
+                enabled: !root.busy;
+                edited => { root.typed = self.text; }
+                accepted => { root.main(self.text); }
+            }
+        }
+        if root.error != "": Text { text: root.error; color: Cor.aviso; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            if root.step == 1: Principal { text: root.busy ? "Baixando…" : "Baixar"; enabled: !root.busy; clicked => { root.main(""); } }
+            if root.step == 2: Principal { text: root.busy ? "Salvando…" : "Salvar chave"; enabled: !root.busy && root.typed != ""; clicked => { root.main(root.typed); root.typed = ""; } }
+            if root.step == 2: Botao { height: 38px; text: "Abrir a página do Spotify"; clicked => { root.link(); } }
+            if root.step == 3: Text { text: "Esperando o celular…"; color: Cor.cor; vertical-alignment: center; }
+            Botao { height: 38px; text: "Agora não"; enabled: !root.busy; clicked => { root.skip(); } }
+        }
+    }
+    property <string> typed;
+}
+
 component Barra inherits Rectangle {
     in property <float> value;
     in property <bool> enabled;
@@ -130,7 +209,7 @@ component Barra inherits Rectangle {
 }
 
 export component FeatherWindow inherits Window {
-    title: "Feather Music · Protótipo";
+    title: "Feather Music";
     icon: @image-url("../../Feather/feather.svg");
     preferred-width: 1200px;
     preferred-height: 760px;
@@ -140,7 +219,7 @@ export component FeatherWindow inherits Window {
     default-font-size: 15px;
 
     in property <bool> ready;
-    in property <string> intro: "Abrindo o Spotify Soloist…";
+    in property <string> intro: "Conectando ao Spotify…";
     in property <[Item]> playlists;
     in property <[Item]> tracks;
     in property <[Item]> suggestions;
@@ -164,6 +243,16 @@ export component FeatherWindow inherits Window {
     in-out property <int> highlighted: -1;
     in-out property <bool> queue-open;
     in-out property <string> query <=> input.text;
+
+    in property <string> device;
+    in property <string> update;
+    // Passo da primeira conexão: 0 pronto, 1 baixar, 2 chave, 3 celular.
+    in property <int> setup;
+    in property <bool> setup-busy;
+    in property <string> setup-error;
+    callback setup-main(string);
+    callback setup-link();
+    callback setup-skip();
 
     callback open-liked();
     callback open-playlist(int);
@@ -189,7 +278,7 @@ export component FeatherWindow inherits Window {
     if !root.ready: VerticalLayout {
         alignment: center;
         spacing: 8px;
-        Text { text: "FEATHER MUSIC · PROTÓTIPO"; color: Cor.suave; font-size: 13px; horizontal-alignment: center; }
+        Text { text: "FEATHER MUSIC"; color: Cor.suave; font-size: 13px; horizontal-alignment: center; }
         Text { text: "Abrindo seu player"; color: Cor.texto; font-size: 30px; font-weight: 700; horizontal-alignment: center; }
         Text { text: root.intro; color: Cor.texto; horizontal-alignment: center; wrap: word-wrap; }
     }
@@ -233,6 +322,7 @@ export component FeatherWindow inherits Window {
                     if root.side != "": Text { text: root.side; color: Cor.suave; font-size: 13px; wrap: word-wrap; }
                     if root.more-lists: Botao { text: "Mais playlists"; clicked => { root.load-more-lists(); } }
                     Rectangle { height: 1px; background: Cor.linha; }
+                    if root.update != "": Text { text: root.update; color: Cor.suave; font-size: 13px; wrap: word-wrap; }
                     HorizontalLayout {
                         padding-top: 8px;
                         alignment: start;
@@ -416,5 +506,16 @@ export component FeatherWindow inherits Window {
             Text { text: "A seguir"; color: Cor.suave; font-size: 13.6px; font-weight: 700; }
             for song in root.upcoming: Text { text: song; color: Cor.texto; overflow: elide; }
         }
+    }
+    if root.setup > 0: Conexao {
+        width: 100%;
+        height: 100%;
+        step: root.setup;
+        busy: root.setup-busy;
+        error: root.setup-error;
+        device: root.device;
+        main(key) => { root.setup-main(key); }
+        link => { root.setup-link(); }
+        skip => { root.setup-skip(); }
     }
 }

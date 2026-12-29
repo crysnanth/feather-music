@@ -1,7 +1,8 @@
 //! Liga a tela às consultas do Spotify e aos eventos do Soloist.
 use crate::api::{self, Job};
 use crate::covers::Covers;
-use crate::soloist::{Remote, Soloist};
+use crate::setup::{self, Step};
+use crate::soloist::{Event, NAME, Remote, Soloist};
 use crate::state::State;
 use crate::{FeatherWindow, Item, Result};
 use serde_json::{Value, json};
@@ -162,6 +163,16 @@ struct App {
     player: RefCell<Player>,
     ticker: slint::Timer,
     ticks: Cell<u32>,
+    soloist: RefCell<Option<Soloist>>,
+    // Avisos de um Soloist já substituído são descartados.
+    run: Cell<u32>,
+    started: Cell<bool>,
+    // O Soloist atual já respondeu alguma vez.
+    connected: Cell<bool>,
+    #[cfg(windows)]
+    updates: slint::Timer,
+    #[cfg(windows)]
+    announcement: RefCell<Option<crate::announce::Announcement>>,
     #[cfg(windows)]
     media: std::cell::OnceCell<crate::media::Media>,
 }
@@ -509,22 +520,108 @@ impl App {
         }
     }
 
-    fn event(&self, event: std::result::Result<Value, String>) {
-        let event = match event {
-            Ok(event) => event,
-            Err(reason) => {
-                let mut player = self.player.borrow_mut();
-                player.anchor = player.position();
-                player.since = None;
-                (player.active, player.live) = (false, false);
-                drop(player);
-                self.window.set_volume_ready(false);
-                self.window.set_warning(
-                    format!("Sem reprodução: {reason}. Feche e abra o protótipo.").into(),
-                );
-                return self.refresh();
+    /// Mostra o passo que falta na primeira conexão. A biblioteca só abre depois dela.
+    fn step(&self, step: Step, error: &str) {
+        self.window.set_setup_busy(false);
+        self.window.set_setup_error(error.into());
+        self.window.set_setup(step as i32);
+        #[cfg(windows)]
+        {
+            let soloist = self.soloist.borrow();
+            let found = soloist.as_ref().filter(|_| step == Step::Pair);
+            if found.is_none() || self.announcement.borrow().is_none() {
+                self.announcement.replace(found.map(Soloist::announce));
             }
-        };
+        }
+        if step == Step::Done && !self.started.replace(true) {
+            self.start();
+        }
+    }
+    /// Abre o Soloist ou, se algo faltar, o passo correspondente.
+    fn launch(&self) {
+        self.stop();
+        let step = setup::pending();
+        if step != Step::Done {
+            return self.step(step, "");
+        }
+        // Quem já tocou antes vê a biblioteca sem esperar o Soloist.
+        if self.player.borrow().saved["id"].is_string() {
+            self.step(Step::Done, "");
+        }
+        let run = self.run.get();
+        let volume = self.player.borrow().volume.unwrap_or(FIRST_VOLUME);
+        let started = Soloist::start(volume, self.remote.clone(), move |event| {
+            with(move |app| {
+                if app.run.get() == run {
+                    match event {
+                        Event::Message(event) => {
+                            app.connected.set(true);
+                            app.event(&event);
+                        }
+                        Event::Stopped(code) => app.stopped(code),
+                    }
+                }
+            });
+        });
+        match started {
+            Ok(soloist) => drop(self.soloist.replace(Some(soloist))),
+            Err(e) => self.step(Step::Download, &format!("O Soloist não abriu: {e}")),
+        }
+    }
+    fn stop(&self) {
+        self.run.set(self.run.get() + 1);
+        self.connected.set(false);
+        #[cfg(windows)]
+        self.announcement.take();
+        self.soloist.take();
+    }
+    fn stopped(&self, code: Option<i32>) {
+        let mut player = self.player.borrow_mut();
+        player.anchor = player.position();
+        player.since = None;
+        (player.active, player.live) = (false, false);
+        drop(player);
+        self.window.set_volume_ready(false);
+        self.refresh();
+        match code {
+            Some(10) => self.step(
+                Step::Download,
+                "Esta versão do Soloist venceu. Baixe a nova para continuar.",
+            ),
+            Some(_) if !self.connected.get() => self.step(
+                Step::Key,
+                "O Soloist fechou ao abrir. Confira a chave e salve de novo.",
+            ),
+            _ => self
+                .window
+                .set_warning("O Soloist parou. Feche e abra o Feather.".into()),
+        }
+    }
+    /// Botão principal do passo atual.
+    fn advance(&self, key: String) {
+        let step = self.window.get_setup();
+        self.window.set_setup_busy(true);
+        self.window.set_setup_error("".into());
+        // O Windows não troca um programa aberto.
+        self.stop();
+        std::thread::spawn(move || {
+            let (step, result) = if step == Step::Key as i32 {
+                (Step::Key, setup::save_key(&key))
+            } else {
+                (Step::Download, setup::download())
+            };
+            let error = result.err().map(|e| e.to_string());
+            with(move |app| match error {
+                Some(e) => app.step(step, &e),
+                None => {
+                    app.window.set_setup_busy(false);
+                    app.launch();
+                }
+            });
+        });
+    }
+
+    fn event(&self, event: &Value) {
         let mut player = self.player.borrow_mut();
         let id = player.id().to_owned();
         let was = (player.live, player.playing);
@@ -539,11 +636,10 @@ impl App {
             "auth_state" => {
                 let paired = event["logged_in"] == true;
                 self.window.set_volume_ready(paired);
-                self.window.set_warning(if paired {
-                    "".into()
-                } else {
-                    "Conecte o Soloist uma vez: no celular, na mesma rede Wi-Fi, escolha \"Feather Nativo\" na lista de aparelhos.".into()
-                });
+                self.window.set_warning("".into());
+                if paired || self.window.get_setup() != Step::Pair as i32 {
+                    self.step(if paired { Step::Done } else { Step::Pair }, "");
+                }
                 if paired {
                     self.remote.send("get_state", Value::Null);
                 }
@@ -834,6 +930,13 @@ impl App {
             app.remote.send("set_volume", json!({"volume":volume}));
             app.save();
         });
+        on!(on_setup_main, |app, key| app.advance(key.into()));
+        on!(on_setup_link, |_app| drop(webbrowser::open(setup::KEYS)));
+        on!(on_setup_skip, |app| {
+            app.step(Step::Done, "");
+            app.window
+                .set_warning("Conexão pendente: as músicas ainda não tocam.".into());
+        });
         on!(on_disconnect, |_app| drop(slint::quit_event_loop()));
     }
 }
@@ -864,7 +967,7 @@ pub fn run() -> Result<()> {
         suggestions: Rows::new(&covers, || ()),
         covers,
         api: api::start(remote.clone(), state.clone()),
-        remote: remote.clone(),
+        remote,
         state,
         turn: Arc::default(),
         typed: Arc::default(),
@@ -881,6 +984,14 @@ pub fn run() -> Result<()> {
         }),
         ticker: slint::Timer::default(),
         ticks: Cell::default(),
+        soloist: RefCell::default(),
+        run: Cell::default(),
+        started: Cell::default(),
+        connected: Cell::default(),
+        #[cfg(windows)]
+        updates: slint::Timer::default(),
+        #[cfg(windows)]
+        announcement: RefCell::default(),
         #[cfg(windows)]
         media: std::cell::OnceCell::new(),
         window,
@@ -896,7 +1007,22 @@ pub fn run() -> Result<()> {
     ));
     app.connect();
     APP.set(Some(app.clone()));
-    let soloist = Soloist::start(volume, remote, |event| with(move |app| app.event(event)))?;
+    app.window.set_device(NAME.into());
+    #[cfg(windows)]
+    {
+        crate::update::start();
+        app.updates
+            .start(slint::TimerMode::Repeated, Duration::from_secs(60), || {
+                if let (Some(app), Some(version)) =
+                    (APP.with_borrow(Clone::clone), crate::update::ready())
+                {
+                    app.window.set_update(
+                        format!("Versão {version} pronta. Será instalada ao fechar.").into(),
+                    );
+                    app.updates.stop();
+                }
+            });
+    }
     #[cfg(windows)]
     let tray = crate::tray::Tray::new();
     slint::Timer::single_shot(Duration::from_millis(1), || {
@@ -911,14 +1037,14 @@ pub fn run() -> Result<()> {
             app.listen_media();
             app.window.set_ready(true);
             app.refresh();
-            app.start();
+            app.launch();
         }
     });
     app.window.run()?;
     app.save();
     #[cfg(windows)]
     drop(tray);
-    drop(soloist);
+    app.stop();
     APP.set(None);
     Ok(())
 }

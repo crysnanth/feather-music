@@ -1,10 +1,13 @@
-//! Protótipo do Feather sem navegador: tela nativa e reprodução pelo Spotify Soloist.
+//! Feather sem navegador: tela nativa e reprodução pelo Spotify Soloist.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod announce;
 mod api;
 mod covers;
 #[cfg(windows)]
 mod media;
+mod setup;
 mod soloist;
 mod ui;
 mod window;
@@ -13,6 +16,9 @@ mod window;
 #[path = "../../Feather/src/auth.rs"]
 #[allow(dead_code)]
 mod auth;
+#[cfg(windows)]
+#[path = "../../Feather/src/windows.rs"]
+mod dialogs;
 #[path = "../../Feather/src/library.rs"]
 #[allow(dead_code)]
 mod library;
@@ -27,9 +33,9 @@ mod state;
 #[cfg(windows)]
 #[path = "../../Feather/src/tray.rs"]
 mod tray;
-#[cfg(windows)]
-#[path = "../../Feather/src/windows.rs"]
-mod dialogs;
+#[path = "../../Feather/src/update.rs"]
+#[cfg_attr(not(windows), allow(dead_code))]
+mod update;
 
 #[cfg(windows)]
 use dialogs::dialog;
@@ -37,7 +43,7 @@ use dialogs::dialog;
 slint::include_modules!();
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
-const DATA: (&str, &str) = ("Feather Nativo", "feather-nativo");
+const DATA: (&str, &str) = ("Feather Music", "feather-nativo");
 
 #[cfg(not(windows))]
 fn dialog(_: &str, text: &str) -> bool {
@@ -61,14 +67,39 @@ fn lock() -> Result<Option<std::fs::File>> {
     Ok(file.try_lock().is_ok().then_some(file))
 }
 
+/// O desinstalador chama com --logout.
+#[cfg(windows)]
+fn logout() -> Result<()> {
+    auth::forget(&keyring::Entry::new("Feather Music", auth::ID)?)?;
+    for entry in [
+        auth::sdk_entry()?,
+        auth::liked_entry()?,
+        auth::control_entry()?,
+    ] {
+        auth::forget(&entry)?;
+    }
+    setup::forget();
+    state::forget()
+}
+
 fn main() {
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some("--logout") {
+        match logout() {
+            Ok(()) => dialog("--info", "Logins locais removidos."),
+            Err(e) => dialog("--error", &e.to_string()),
+        };
+        return;
+    }
     let result = match lock() {
         Ok(Some(_lock)) => ui::run(),
-        Ok(None) => Err("O protótipo do Feather já está aberto.".into()),
+        Ok(None) => Err("O Feather Music já está aberto. Confira as janelas abertas.".into()),
         Err(e) => Err(e),
     };
     if let Err(e) = result {
         dialog("--error", &e.to_string());
         std::process::exit(1);
     }
+    #[cfg(windows)]
+    update::install();
 }

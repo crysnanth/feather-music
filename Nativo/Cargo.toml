@@ -1,6 +1,6 @@
 [package]
 name = "feather-nativo"
-version = "0.1.0"
+version = "0.19.0"
 edition = "2024"
 publish = false
 
@@ -19,6 +19,7 @@ tiny_http = "0.12"
 ureq = { version = "3", features = ["json"] }
 url = "2"
 webbrowser = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 slint-build = "1.19"
@@ -30,7 +31,7 @@ keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust", "
 keyring = { version = "3.6", features = ["windows-native"] }
 raw-window-handle = "0.6"
 windows = { version = "0.62", features = ["Foundation", "Media", "Storage_Streams", "Win32_Foundation", "Win32_System_WinRT"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_NetworkManagement_Dns", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.dev]
 debug = 0

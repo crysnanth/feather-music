@@ -3,9 +3,9 @@ name: Publicar versão do Windows
 on:
   push:
     branches: [main]
-    paths: [Feather/Cargo.toml]
+    paths: [Nativo/Cargo.toml]
   pull_request:
-    paths: [Feather/**, Standalone/**, instalador.nsi, gerar-instalador.sh, testar-instaladores.ps1, .github/workflows/publicar-windows.yml]
+    paths: [Feather/**, Nativo/**, Standalone/**, instalador.nsi, gerar-instalador.sh, testar-instaladores.ps1, .github/workflows/publicar-windows.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
       - name: Conferir se a versão já foi publicada
         id: versao
         run: |
-          versao=$(sed -n 's/^version *= *"\([0-9.]*\)"$/\1/p' Feather/Cargo.toml)
+          versao=$(sed -n 's/^version *= *"\([0-9.]*\)"$/\1/p' Nativo/Cargo.toml)
           [ -n "$versao" ]
           echo "tag=windows-$versao" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_EVENT_NAME" != pull_request ] && gh release view "windows-$versao" >/dev/null 2>&1; then
@@ -49,6 +49,21 @@ jobs:
           cargo test --locked
           node test-connect.cjs
           node test-panel.cjs
+      - name: Testar a versão nativa
+        if: steps.versao.outputs.nova
+        working-directory: Nativo
+        run: |
+          cargo test --locked
+          cargo test --locked --no-run --target x86_64-pc-windows-gnu
+          mkdir -p ../testes
+          cp "$(find target/x86_64-pc-windows-gnu/debug -name 'feather_nativo-*.exe' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)" ../testes/testes.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.versao.outputs.nova
+        with:
+          name: testes
+          path: testes/testes.exe
+          if-no-files-found: error
+          retention-days: 1
       - name: Gerar instaladores
         if: steps.versao.outputs.nova
         run: |
@@ -74,6 +89,13 @@ jobs:
         with:
           name: instaladores
           path: instaladores
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: testes
+          path: testes
+      # Baixa o Soloist do Spotify e confere a assinatura digital, o que só o Windows faz.
+      - run: ./testes/testes.exe setup:: --include-ignored --nocapture
+        shell: pwsh
       - run: ./testar-instaladores.ps1 instaladores
         shell: pwsh
   publicar:

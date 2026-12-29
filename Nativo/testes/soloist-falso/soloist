@@ -4,6 +4,10 @@ import base64, hashlib, json, os, socket, struct, sys, time
 
 data = sys.argv[sys.argv.index("--data-dir") + 1]
 os.makedirs(data, exist_ok=True)
+if sys.argv[1] == "setup-api-key":
+    with open(os.path.join(data, "chave"), "w") as file:
+        file.write(str(len(sys.stdin.readline().strip())))
+    sys.exit()
 server = socket.create_server(("127.0.0.1", 0))
 with open(os.path.join(data, "ws.port"), "w") as file:
     file.write(str(server.getsockname()[1]))
@@ -55,6 +59,9 @@ def place(ms):
     state["position"] = {"position_ms": ms, "speed": float(state["status"] == "playing"), "timestamp_ms": time.time() * 1000}
 
 
+if "FALSO_ESPERA" in os.environ:
+    send(type="auth_state", logged_in=False, is_active=False, device_name="Falso")
+    time.sleep(float(os.environ["FALSO_ESPERA"]))
 send(type="auth_state", logged_in=True, is_active=False, device_name="Falso")
 while True:
     message = receive()
