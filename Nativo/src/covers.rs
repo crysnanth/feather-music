@@ -109,17 +109,28 @@ fn fetch(agent: &ureq::Agent, url: &str, size: u32) -> Option<Pixels> {
         });
         return Some(shape(cover.into(), size));
     }
-    let mut data = Vec::new();
-    agent
+    match download(agent, url) {
+        Ok(cover) => Some(shape(cover, size)),
+        Err(e) => {
+            eprintln!("Capa indisponível ({url}): {e}");
+            None
+        }
+    }
+}
+
+fn download(agent: &ureq::Agent, url: &str) -> crate::Result<image::DynamicImage> {
+    // Sem Accept, o servidor escolhe o formato.
+    let mut response = agent
         .get(url)
-        .call()
-        .ok()?
-        .body_mut()
-        .as_reader()
-        .take(4 << 20)
-        .read_to_end(&mut data)
-        .ok()?;
-    Some(shape(image::load_from_memory(&data).ok()?, size))
+        .header("Accept", "image/jpeg,image/png,image/webp")
+        .call()?;
+    let mut data = Vec::new();
+    let mut body = response.body_mut().as_reader().take(8 << 20);
+    body.read_to_end(&mut data)?;
+    image::load_from_memory(&data).map_err(|e| {
+        let start = &data[..data.len().min(12)];
+        format!("{e}, {} bytes, início {start:02x?}", data.len()).into()
+    })
 }
 
 /// Reduz a capa e arredonda os cantos, o que o desenho por software não faz com imagens.
