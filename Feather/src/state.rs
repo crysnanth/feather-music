@@ -10,13 +10,13 @@ pub(crate) struct State {
 
 fn file() -> Option<PathBuf> {
     #[cfg(windows)]
-    let folder = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Feather Music");
+    let folder = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(crate::DATA.0);
     #[cfg(not(windows))]
     let folder = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/state")))?
-        .join("feather-music");
+        .join(crate::DATA.1);
     Some(folder.join("estado.json"))
 }
 

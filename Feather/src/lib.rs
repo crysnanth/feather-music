@@ -24,6 +24,9 @@ use std::time::Duration;
 #[cfg(windows)]
 use windows::dialog;
 
+// Pastas do estado local no Windows e nos demais sistemas. O protótipo nativo usa outras.
+const DATA: (&str, &str) = ("Feather Music", "feather-music");
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 fn desktop() -> bool {

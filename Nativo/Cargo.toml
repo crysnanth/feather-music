@@ -1,0 +1,41 @@
+[package]
+name = "feather-nativo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+# Músicas inventadas, para ver a tela sem conta nem Soloist.
+demo = []
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+serde_json = "1"
+sha2 = "0.10"
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "raw-window-handle-06"] }
+tiny_http = "0.12"
+ureq = { version = "3", features = ["json"] }
+url = "2"
+webbrowser = "1"
+
+[build-dependencies]
+slint-build = "1.19"
+
+[target.'cfg(target_os="linux")'.dependencies]
+keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust", "vendored"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true
+opt-level = "s"
+lto = true
+codegen-units = 1

@@ -1,0 +1,920 @@
+//! Liga a tela às consultas do Spotify e aos eventos do Soloist.
+use crate::api::{self, Job};
+use crate::covers::Covers;
+use crate::soloist::{Remote, Soloist};
+use crate::state::State;
+use crate::{FeatherWindow, Item, Result};
+use serde_json::{Value, json};
+use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+// Sem volume guardado, começa baixo.
+const FIRST_VOLUME: u64 = 20;
+
+thread_local!(static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) });
+
+/// Executa na thread da tela, a partir de qualquer outra.
+fn with(task: impl FnOnce(&Rc<App>) + Send + 'static) {
+    let _ = slint::invoke_from_event_loop(move || {
+        let app = APP.with_borrow(Clone::clone);
+        if let Some(app) = app {
+            task(&app);
+        }
+    });
+}
+
+struct Row {
+    id: String,
+    name: String,
+    artists: String,
+    time: String,
+    image: Option<String>,
+    playable: bool,
+}
+
+impl Row {
+    fn new(item: &Value, list: bool) -> Self {
+        let text = |key: &str| item[key].as_str().unwrap_or_default().to_owned();
+        let mark = if item["explicit"] == true { " [E]" } else { "" };
+        Self {
+            id: text("id"),
+            name: text("name") + mark,
+            artists: text("artists"),
+            time: item["duration"]
+                .as_f64()
+                .filter(|_| !list)
+                .map_or(String::new(), clock),
+            image: item["image"].as_str().map(str::to_owned),
+            playable: list || item["playable"] == true,
+        }
+    }
+}
+
+/// Lista que só monta as linhas visíveis. As capas são pedidas nesse momento.
+struct Rows {
+    rows: RefCell<Vec<Row>>,
+    active: RefCell<String>,
+    covers: Rc<Covers>,
+    size: Cell<u32>,
+    notify: ModelNotify,
+    // Chamado ao chegar perto do fim da lista.
+    end: fn(),
+}
+
+impl Rows {
+    fn new(covers: &Rc<Covers>, end: fn()) -> Rc<Self> {
+        Rc::new(Self {
+            rows: RefCell::default(),
+            active: RefCell::default(),
+            covers: covers.clone(),
+            size: Cell::new(40),
+            notify: ModelNotify::default(),
+            end,
+        })
+    }
+    fn fill(&self, items: &Value, list: bool, clear: bool) {
+        let new = items.as_array().into_iter().flatten();
+        let mut rows = self.rows.borrow_mut();
+        if clear {
+            rows.clear();
+        }
+        let start = rows.len();
+        rows.extend(new.map(|item| Row::new(item, list)));
+        let count = rows.len() - start;
+        drop(rows);
+        if clear {
+            self.notify.reset();
+        } else {
+            self.notify.row_added(start, count);
+        }
+    }
+    fn refresh(&self, changed: impl Fn(&Row) -> bool) {
+        let found: Vec<_> = {
+            let rows = self.rows.borrow();
+            let each = rows.iter().enumerate();
+            each.filter(|(_, row)| changed(row))
+                .map(|(i, _)| i)
+                .collect()
+        };
+        for index in found {
+            self.notify.row_changed(index);
+        }
+    }
+    fn mark(&self, id: &str) {
+        let old = self.active.replace(id.to_owned());
+        if old != id {
+            self.refresh(|row| row.id == old || row.id == id);
+        }
+    }
+}
+
+impl Model for Rows {
+    type Data = Item;
+    fn row_count(&self) -> usize {
+        self.rows.borrow().len()
+    }
+    fn row_data(&self, index: usize) -> Option<Item> {
+        let rows = self.rows.borrow();
+        let row = rows.get(index)?;
+        if index + 12 >= rows.len() {
+            slint::Timer::single_shot(Duration::ZERO, self.end);
+        }
+        let cover = row
+            .image
+            .as_deref()
+            .and_then(|url| self.covers.get(url, self.size.get()));
+        Some(Item {
+            name: (&row.name).into(),
+            detail: (&row.artists).into(),
+            time: (&row.time).into(),
+            covered: cover.is_some(),
+            cover: cover.unwrap_or_default(),
+            playable: row.playable,
+            active: row.id == *self.active.borrow(),
+        })
+    }
+    fn model_tracker(&self) -> &dyn ModelTracker {
+        &self.notify
+    }
+}
+
+struct App {
+    window: FeatherWindow,
+    covers: Rc<Covers>,
+    tracks: Rc<Rows>,
+    playlists: Rc<Rows>,
+    suggestions: Rc<Rows>,
+    api: mpsc::Sender<Job>,
+    remote: Remote,
+    state: Arc<Mutex<State>>,
+    // Cada clique recebe um número: a resposta de um clique antigo é descartada.
+    turn: Arc<AtomicU64>,
+    typed: Arc<AtomicU64>,
+    typing: slint::Timer,
+    source: RefCell<(String, String)>,
+    next: Cell<Option<u64>>,
+    more: Cell<Option<u64>>,
+    extending: Cell<bool>,
+    player: RefCell<Player>,
+    ticker: slint::Timer,
+    ticks: Cell<u32>,
+}
+
+/// O que o Soloist informou por último, ou a música guardada enquanto ele não toca.
+#[derive(Default)]
+struct Player {
+    // O Soloist é o aparelho em uso, com ou sem música.
+    active: bool,
+    live: bool,
+    playing: bool,
+    item: Value,
+    saved: Value,
+    anchor: f64,
+    since: Option<Instant>,
+    volume: Option<u64>,
+}
+
+impl Player {
+    fn id(&self) -> &str {
+        let uri = self.item["uri"].as_str().unwrap_or_default();
+        uri.strip_prefix("spotify:track:").unwrap_or_default()
+    }
+    fn duration(&self) -> f64 {
+        if self.live {
+            self.item["decorations"]["playback"]["duration_ms"].as_f64()
+        } else {
+            self.saved["duration_ms"].as_f64()
+        }
+        .unwrap_or(0.0)
+    }
+    fn position(&self) -> f64 {
+        let moved = self
+            .since
+            .map_or(0.0, |at| at.elapsed().as_secs_f64() * 1000.0);
+        (self.anchor + moved).clamp(0.0, self.duration().max(0.0))
+    }
+    /// `old` desconta o tempo passado desde a marcação, que não é nova nesse caso.
+    fn anchor(&mut self, position: &Value, old: bool) {
+        let Some(at) = position["position_ms"].as_f64() else {
+            return;
+        };
+        let moving = position["speed"].as_f64().unwrap_or(1.0) > 0.0;
+        self.anchor = at;
+        self.since = moving.then(Instant::now);
+        if old
+            && moving
+            && let (Some(mark), Ok(now)) = (
+                position["timestamp_ms"].as_f64(),
+                SystemTime::now().duration_since(UNIX_EPOCH),
+            )
+        {
+            let late = now.as_secs_f64() * 1000.0 - mark;
+            if (0.0..self.duration()).contains(&late) {
+                self.anchor += late;
+            }
+        }
+    }
+}
+
+fn clock(ms: f64) -> String {
+    let seconds = (ms / 1000.0) as u64;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// Nome, artistas e capa de uma faixa do Soloist, no formato guardado pelo Feather.
+fn track(item: &Value) -> Value {
+    let data = &item["decorations"];
+    let name = |entity: &Value| entity["decorations"]["identity"]["name"].clone();
+    let cover = |entity: &Value| {
+        let covers = entity["decorations"]["visual_identity"]["cover"].as_array()?;
+        let small = covers.iter().find(|cover| cover["size"] == "small");
+        let url = small.or(covers.first())?["url"].as_str()?;
+        url.starts_with("https://").then(|| url.to_owned())
+    };
+    let artists: Vec<_> = data["creators"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|creator| json!({"name":name(&creator["entity"])}))
+        .collect();
+    let explicit = data["playback"]["content_ratings"]
+        .as_array()
+        .is_some_and(|all| all.iter().any(|rating| rating == "explicit"));
+    let uri = item["uri"].as_str().unwrap_or_default();
+    let images: Vec<_> = cover(item)
+        .or_else(|| cover(&data["parent"]["entity"]))
+        .into_iter()
+        .map(|url| json!({"url":url}))
+        .collect();
+    json!({
+        "type": "track",
+        "id": uri.strip_prefix("spotify:track:"),
+        "name": name(item),
+        "explicit": explicit,
+        "duration_ms": data["playback"]["duration_ms"],
+        "artists": artists,
+        "album": {"images": images},
+    })
+}
+
+fn artists(track: &Value) -> String {
+    let all = track["artists"].as_array().into_iter().flatten();
+    let names: Vec<_> = all.filter_map(|artist| artist["name"].as_str()).collect();
+    names.join(", ")
+}
+
+fn failure(view: &str, status: u16) -> &'static str {
+    match status {
+        401 | 403 if view == "liked" => {
+            "Acesso às curtidas não confirmado. Tente novamente e confira a autorização."
+        }
+        401 => "Confira a autorização da biblioteca no navegador e tente novamente.",
+        403 => "O Spotify restringiu esta playlist.",
+        404 => "Playlist indisponível.",
+        429 => "Muitas consultas. Aguarde e tente novamente.",
+        _ => "Não foi possível consultar o Spotify.",
+    }
+}
+fn refusal(status: u16) -> &'static str {
+    match status {
+        401 => "Controle não autorizado ou expirado. Tente novamente.",
+        403 => "O Spotify restringiu a reprodução.",
+        404 => "O Soloist não respondeu ao Spotify. Tente novamente.",
+        429 => "Aguarde antes de tentar de novo.",
+        _ => "Não foi possível iniciar a faixa.",
+    }
+}
+
+impl App {
+    fn job(&self, task: impl FnOnce(&mut api::Api) + Send + 'static) {
+        let _ = self.api.send(Box::new(task));
+    }
+    fn click(&self) -> u64 {
+        self.turn.fetch_add(1, Ordering::AcqRel) + 1
+    }
+    fn say(&self, text: &str) {
+        self.window.set_notice(text.into());
+    }
+
+    /// Abre com músicas na tela: as curtidas, se já autorizadas, ou a primeira playlist acessível.
+    fn start(&self) {
+        let (turn, now) = (self.turn.clone(), self.click());
+        self.say("Carregando músicas…");
+        self.job(move |api| {
+            let lists = api.load("list", 0, "", "");
+            let mut options = vec![("liked".to_owned(), "Músicas curtidas".to_owned())];
+            let found = lists
+                .as_ref()
+                .ok()
+                .and_then(|page| page["items"].as_array());
+            for item in found.into_iter().flatten().take(3) {
+                if let (Some(id), Some(name)) = (item["id"].as_str(), item["name"].as_str()) {
+                    options.push((id.into(), name.into()));
+                }
+            }
+            with(move |app| app.show_lists(lists, 0));
+            for (view, title) in options {
+                if turn.load(Ordering::Acquire) != now {
+                    return;
+                }
+                let extra = if view == "liked" { "auto" } else { "" };
+                if let Ok(page) = api.load(&view, 0, "", extra) {
+                    return with(move |app| app.show(&page, &view, &title, ""));
+                }
+            }
+            with(|app| app.say("Escolha Músicas curtidas ou busque uma música para começar."));
+        });
+    }
+
+    fn lists(&self, offset: u64) {
+        self.window
+            .set_side("Carregando… Se solicitado, autorize a leitura no Spotify.".into());
+        self.job(move |api| {
+            let page = api.load("list", offset, "", "");
+            with(move |app| app.show_lists(page, offset));
+        });
+    }
+    fn show_lists(&self, page: std::result::Result<Value, u16>, offset: u64) {
+        let text = match page {
+            Ok(page) => {
+                self.playlists.fill(&page["items"], true, offset == 0);
+                self.more.set(page["next"].as_u64());
+                let empty = self.playlists.row_count() == 0;
+                if empty {
+                    "Nenhuma playlist na sua conta."
+                } else {
+                    ""
+                }
+            }
+            Err(status) => failure("list", status),
+        };
+        self.window.set_more_lists(self.more.get().is_some());
+        self.window.set_side(text.into());
+    }
+
+    /// Mostra uma lista. Com `play`, também toca essa faixa e as seguintes.
+    fn browse(&self, view: String, title: String, q: String, play: Option<String>) {
+        let (turn, now) = (self.turn.clone(), self.click());
+        self.say(if view == "liked" {
+            "Carregando curtidas… Se solicitado, autorize a leitura no Spotify."
+        } else {
+            "Carregando músicas…"
+        });
+        self.job(move |api| {
+            if turn.load(Ordering::Acquire) != now {
+                return;
+            }
+            let page = match api.load(&view, 0, &q, "") {
+                Ok(page) => page,
+                Err(status) => return with(move |app| app.say(failure(&view, status))),
+            };
+            with(move |app| {
+                app.show(&page, &view, &title, &q);
+                let index = play.and_then(|id| {
+                    let rows = app.tracks.rows.borrow();
+                    rows.iter().position(|row| row.id == id)
+                });
+                if let Some(index) = index {
+                    app.play(index);
+                }
+            });
+        });
+    }
+    fn show(&self, page: &Value, view: &str, title: &str, q: &str) {
+        self.source.replace((view.into(), q.into()));
+        self.next.set(page["next"].as_u64());
+        self.extending.set(false);
+        self.window.invoke_scroll_top();
+        self.tracks.fill(&page["items"], false, true);
+        self.window.set_heading(title.into());
+        self.window.set_liked(view == "liked");
+        self.playlists.mark(view);
+        let empty = self.tracks.row_count() == 0;
+        self.say(if empty {
+            "Nenhuma música disponível aqui."
+        } else {
+            ""
+        });
+    }
+    fn extend(&self) {
+        let Some(offset) = self.next.get().filter(|_| !self.extending.get()) else {
+            return;
+        };
+        self.extending.set(true);
+        let (turn, now) = (self.turn.clone(), self.turn.load(Ordering::Acquire));
+        let (view, q) = self.source.borrow().clone();
+        self.job(move |api| {
+            // Um clique mais novo vai trocar a lista: esta página não serve mais.
+            let page =
+                (turn.load(Ordering::Acquire) == now).then(|| api.load(&view, offset, &q, ""));
+            with(move |app| {
+                if *app.source.borrow() != (view.clone(), q) || app.next.get() != Some(offset) {
+                    return;
+                }
+                match page {
+                    Some(Ok(page)) => {
+                        app.next.set(page["next"].as_u64());
+                        app.tracks.fill(&page["items"], false, false);
+                    }
+                    Some(Err(status)) => {
+                        app.next.set(None);
+                        app.say(failure(&view, status));
+                    }
+                    None => (),
+                }
+                app.extending.set(false);
+            });
+        });
+    }
+
+    fn play(&self, index: usize) {
+        let (id, position) = {
+            let rows = self.tracks.rows.borrow();
+            let Some(row) = rows.get(index).filter(|row| row.playable) else {
+                return;
+            };
+            let before = rows[..index].iter().filter(|row| row.playable).count();
+            (row.id.clone(), before)
+        };
+        self.say("Preparando o Feather…");
+        self.job(move |api| {
+            let result = api.play(position, &id);
+            with(move |app| app.say(result.err().map_or("", refusal)));
+        });
+    }
+
+    fn search(&self) {
+        self.close_suggestions();
+        let q = self.window.get_query().trim().to_owned();
+        if !q.is_empty() {
+            self.browse("search".into(), format!("Busca por {q}"), q, None);
+        }
+    }
+    fn close_suggestions(&self) {
+        self.typing.stop();
+        self.typed.fetch_add(1, Ordering::AcqRel);
+        self.window.set_highlighted(-1);
+        self.suggestions.fill(&Value::Null, false, true);
+    }
+    fn suggest(&self) {
+        let q = self.window.get_query().trim().to_owned();
+        if q.chars().count() < 2 {
+            return self.close_suggestions();
+        }
+        let (typed, now) = (
+            self.typed.clone(),
+            self.typed.fetch_add(1, Ordering::AcqRel) + 1,
+        );
+        self.job(move |api| {
+            if typed.load(Ordering::Acquire) != now {
+                return;
+            }
+            let page = api.load("search", 0, &q, "suggest");
+            with(move |app| {
+                if app.typed.load(Ordering::Acquire) != now {
+                    return;
+                }
+                let Ok(mut page) = page else {
+                    return app.close_suggestions();
+                };
+                if let Some(items) = page["items"].as_array_mut() {
+                    items.retain(|item| item["playable"] == true);
+                    items.truncate(6);
+                    for item in items {
+                        item["duration"] = Value::Null;
+                    }
+                }
+                app.window.set_highlighted(-1);
+                app.suggestions.fill(&page["items"], false, true);
+            });
+        });
+    }
+    fn choose(&self, index: usize) {
+        let found = {
+            let rows = self.suggestions.rows.borrow();
+            rows.get(index)
+                .map(|row| (row.id.clone(), row.name.clone()))
+        };
+        if let Some((id, name)) = found {
+            let q = self.window.get_query().trim().to_owned();
+            self.close_suggestions();
+            self.window.set_query(name.into());
+            self.browse("search".into(), format!("Busca por {q}"), q, Some(id));
+        }
+    }
+
+    fn event(&self, event: std::result::Result<Value, String>) {
+        let event = match event {
+            Ok(event) => event,
+            Err(reason) => {
+                let mut player = self.player.borrow_mut();
+                player.anchor = player.position();
+                player.since = None;
+                (player.active, player.live) = (false, false);
+                drop(player);
+                self.window.set_volume_ready(false);
+                self.window.set_warning(
+                    format!("Sem reprodução: {reason}. Feche e abra o protótipo.").into(),
+                );
+                return self.refresh();
+            }
+        };
+        let mut player = self.player.borrow_mut();
+        let id = player.id().to_owned();
+        let was = (player.live, player.playing);
+        if let Some(active) = event["is_active"].as_bool() {
+            self.remote.set_active(active);
+            if active && !player.active {
+                self.remote.send("get_state", Value::Null);
+            }
+            player.active = active;
+        }
+        match event["type"].as_str().unwrap_or_default() {
+            "auth_state" => {
+                let paired = event["logged_in"] == true;
+                self.window.set_volume_ready(paired);
+                self.window.set_warning(if paired {
+                    "".into()
+                } else {
+                    "Conecte o Soloist uma vez: no celular, na mesma rede Wi-Fi, escolha \"Feather Nativo\" na lista de aparelhos.".into()
+                });
+                if paired {
+                    self.remote.send("get_state", Value::Null);
+                }
+            }
+            "playback_state" | "playback_changed" | "track_changed" | "position_sync"
+            | "volume_changed" | "options_changed" | "device_changed" => {
+                if let Some(volume) = event["volume"].as_f64() {
+                    player.volume = Some(volume.round().clamp(0.0, 100.0) as u64);
+                }
+                // Sem o Soloist em uso, a tela continua com a música guardada.
+                if !player.active {
+                    player.playing = false;
+                    player.anchor = player.position();
+                    player.since = None;
+                } else {
+                    if event["item"].is_object() {
+                        player.item = event["item"].clone();
+                    }
+                    if let Some(status) = event["status"].as_str() {
+                        let position = player.position();
+                        player.playing = matches!(status, "playing" | "buffering");
+                        if status != "playing" {
+                            player.anchor = position;
+                            player.since = None;
+                        }
+                    }
+                    if event["position"].is_object() {
+                        player.anchor(&event["position"], event["type"] == "playback_state");
+                    }
+                    let options = &event["options"];
+                    if let Some(shuffle) = options["shuffle"].as_bool() {
+                        self.window.set_shuffle(shuffle);
+                    }
+                    if let Some(repeat) = options["repeat"].as_str() {
+                        self.window.set_repeat(match repeat {
+                            "context" => 1,
+                            "track" => 2,
+                            _ => 0,
+                        });
+                    }
+                }
+            }
+            "queue_changed" => {
+                let songs: Vec<SharedString> = event["upcoming"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|entry| {
+                        let song = track(&entry["item"]);
+                        let name = song["name"].as_str().unwrap_or_default();
+                        format!("{name} — {}", artists(&song)).into()
+                    })
+                    .collect();
+                if songs.is_empty() {
+                    self.window.set_queue_open(false);
+                }
+                self.window
+                    .set_upcoming(ModelRc::new(VecModel::from(songs)));
+            }
+            "error" => {
+                eprintln!("Soloist: {}", event["message"]);
+                self.window
+                    .set_warning("O Spotify não conseguiu executar o comando.".into());
+            }
+            "command_result" => self.window.set_warning("".into()),
+            _ => (),
+        }
+        // Só músicas aparecem no player, como no Feather atual.
+        player.live = player.active && !player.id().is_empty();
+        if player.live {
+            player.saved = track(&player.item);
+        }
+        let changed = player.id() != id || (player.live, player.playing) != was;
+        if player.live && changed {
+            self.remote.send("get_queue", Value::Null);
+        }
+        drop(player);
+        self.refresh();
+        if changed || event["type"] == "volume_changed" {
+            self.save();
+        }
+    }
+
+    /// Passa o estado do player para a tela.
+    fn refresh(&self) {
+        let player = self.player.borrow();
+        let window = &self.window;
+        let song = &player.saved;
+        let known = song["name"].is_string();
+        if known {
+            let url = song["album"]["images"][0]["url"].as_str();
+            let size = (56.0 * window.window().scale_factor()).round() as u32;
+            let cover = url.and_then(|url| self.covers.get(url, size));
+            let mark = if song["explicit"] == true { " [E]" } else { "" };
+            window.set_now(Item {
+                name: format!("{}{mark}", song["name"].as_str().unwrap_or_default()).into(),
+                detail: format!("{} · Spotify", artists(song)).into(),
+                covered: cover.is_some(),
+                cover: cover.unwrap_or_default(),
+                playable: true,
+                ..Default::default()
+            });
+        }
+        let playing = player.live && player.playing;
+        window.set_live(player.live);
+        window.set_playing(playing);
+        window.set_can_toggle(known);
+        window.set_duration(player.duration() as f32);
+        window.set_position(player.position() as f32);
+        if let Some(volume) = player.volume {
+            window.set_volume(volume as f32 / 100.0);
+        }
+        self.tracks.mark(song["id"].as_str().unwrap_or_default());
+        if playing {
+            if !self.ticker.running() {
+                self.ticker
+                    .start(slint::TimerMode::Repeated, Duration::from_secs(1), || {
+                        if let Some(app) = APP.with_borrow(Clone::clone) {
+                            app.tick();
+                        }
+                    });
+            }
+        } else {
+            self.ticker.stop();
+        }
+    }
+    fn tick(&self) {
+        let window = &self.window;
+        // Minimizada, a tela não muda.
+        if !window.window().is_minimized() {
+            window.set_position(self.player.borrow().position() as f32);
+        }
+        self.ticks.set(self.ticks.get() + 1);
+        if self.ticks.get().is_multiple_of(30) {
+            self.save();
+        }
+    }
+    fn save(&self) {
+        let player = self.player.borrow();
+        let body = json!({
+            "volume": player.volume,
+            "track": player.saved,
+            "position": player.position() as u64,
+        });
+        if let Err(e) = self.state.lock().unwrap().update(&body.to_string()) {
+            eprintln!("Falha ao guardar o volume e a música: {e}");
+        }
+    }
+
+    fn toggle(&self) {
+        let player = self.player.borrow();
+        if player.live {
+            let command = if player.playing { "pause" } else { "play" };
+            return self.remote.send(command, Value::Null);
+        }
+        // A música guardada ainda não está no Soloist: o Spotify a inicia de onde parou.
+        self.say("Preparando o Feather…");
+        self.job(|api| {
+            let result = api.resume();
+            with(move |app| app.say(result.err().map_or("", refusal)));
+        });
+    }
+    fn cycle_repeat(&self) {
+        let (first, second) = match self.window.get_repeat() {
+            0 => (("set_repeat_track", false), ("set_repeat_context", true)),
+            1 => (("set_repeat_context", false), ("set_repeat_track", true)),
+            _ => (("set_repeat_track", false), ("set_repeat_context", false)),
+        };
+        for (command, enabled) in [first, second] {
+            self.remote.send(command, json!({"enabled":enabled}));
+        }
+    }
+
+    fn connect(self: &Rc<Self>) {
+        // Cada ação da tela recebe o aplicativo, sem criar um ciclo de referências.
+        macro_rules! on {
+            ($event:ident, |$app:ident $(, $arg:ident)*| $body:expr) => {{
+                let weak = Rc::downgrade(self);
+                self.window.$event(move |$($arg),*| {
+                    if let Some($app) = weak.upgrade() { $body; }
+                });
+            }};
+        }
+        self.window.on_clock(|ms| clock(ms.into()).into());
+        on!(on_open_liked, |app| app.browse(
+            "liked".into(),
+            "Músicas curtidas".into(),
+            String::new(),
+            None
+        ));
+        on!(on_open_playlist, |app, index| {
+            let found = {
+                let rows = app.playlists.rows.borrow();
+                rows.get(index as usize)
+                    .map(|row| (row.id.clone(), row.name.clone()))
+            };
+            if let Some((id, name)) = found {
+                app.browse(id, name, String::new(), None);
+            }
+        });
+        on!(on_reload_lists, |app| app.lists(0));
+        on!(
+            on_load_more_lists,
+            |app| if let Some(offset) = app.more.get() {
+                app.lists(offset)
+            }
+        );
+        on!(on_play, |app, index| app.play(index as usize));
+        on!(on_search, |app| app.search());
+        on!(on_choose, |app, index| app.choose(index as usize));
+        on!(on_close_suggestions, |app| app.close_suggestions());
+        on!(on_typed, |app| app.typing.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_millis(300),
+            || if let Some(app) = APP.with_borrow(Clone::clone) {
+                app.suggest()
+            }
+        ));
+        on!(on_toggle, |app| app.toggle());
+        on!(on_previous, |app| app.remote.send("skip_prev", Value::Null));
+        on!(on_next, |app| app.remote.send("skip_next", Value::Null));
+        on!(on_toggle_shuffle, |app| app.remote.send(
+            "set_shuffle",
+            json!({"enabled":!app.window.get_shuffle()})
+        ));
+        on!(on_cycle_repeat, |app| app.cycle_repeat());
+        on!(on_seek, |app, value| {
+            let mut player = app.player.borrow_mut();
+            let target = (f64::from(value) * player.duration() - 1.0).max(0.0) as u64;
+            // A barra fica no lugar escolhido enquanto o Soloist não responde.
+            player.anchor = target as f64;
+            player.since = player.playing.then(Instant::now);
+            drop(player);
+            app.window.set_position(target as f32);
+            app.remote.send("seek", json!({"position_ms":target}));
+        });
+        on!(on_set_volume, |app, value| {
+            let volume = (value * 100.0).round() as u64;
+            app.player.borrow_mut().volume = Some(volume);
+            app.window.set_volume(volume as f32 / 100.0);
+            app.remote.send("set_volume", json!({"volume":volume}));
+            app.save();
+        });
+        on!(on_disconnect, |_app| drop(slint::quit_event_loop()));
+    }
+}
+
+pub fn run() -> Result<()> {
+    let window = FeatherWindow::new()?;
+    let covers = Rc::new(Covers::new(|key, pixels| {
+        with(move |app| {
+            let url = key.0.clone();
+            app.covers.insert(key, pixels);
+            for rows in [&app.tracks, &app.playlists, &app.suggestions] {
+                rows.refresh(|row| row.image.as_ref() == Some(&url));
+            }
+            app.refresh();
+        });
+    }));
+    let state = Arc::new(Mutex::new(State::load()));
+    let remote = Remote::default();
+    let saved: Value = serde_json::from_str(&state.lock().unwrap().page())?;
+    let volume = saved["volume"].as_u64().unwrap_or(FIRST_VOLUME);
+    let app = Rc::new(App {
+        tracks: Rows::new(&covers, || {
+            if let Some(app) = APP.with_borrow(Clone::clone) {
+                app.extend();
+            }
+        }),
+        playlists: Rows::new(&covers, || ()),
+        suggestions: Rows::new(&covers, || ()),
+        covers,
+        api: api::start(remote.clone(), state.clone()),
+        remote: remote.clone(),
+        state,
+        turn: Arc::default(),
+        typed: Arc::default(),
+        typing: slint::Timer::default(),
+        source: RefCell::default(),
+        next: Cell::default(),
+        more: Cell::default(),
+        extending: Cell::default(),
+        player: RefCell::new(Player {
+            saved: saved["track"].clone(),
+            anchor: saved["position"].as_f64().unwrap_or(0.0),
+            volume: Some(volume),
+            ..Default::default()
+        }),
+        ticker: slint::Timer::default(),
+        ticks: Cell::default(),
+        window,
+    });
+    app.window.set_tracks(ModelRc::from(
+        app.tracks.clone() as Rc<dyn Model<Data = Item>>
+    ));
+    app.window.set_playlists(ModelRc::from(
+        app.playlists.clone() as Rc<dyn Model<Data = Item>>
+    ));
+    app.window.set_suggestions(ModelRc::from(
+        app.suggestions.clone() as Rc<dyn Model<Data = Item>>
+    ));
+    app.connect();
+    APP.set(Some(app.clone()));
+    let soloist = Soloist::start(volume, remote, |event| with(move |app| app.event(event)))?;
+    #[cfg(windows)]
+    let tray = crate::tray::Tray::new();
+    slint::Timer::single_shot(Duration::from_millis(1), || {
+        if let Some(app) = APP.with_borrow(Clone::clone) {
+            // A escala da tela e o identificador só existem com a janela aberta.
+            let size = (40.0 * app.window.window().scale_factor()).round() as u32;
+            for rows in [&app.tracks, &app.playlists, &app.suggestions] {
+                rows.size.set(size);
+            }
+            crate::window::remember(app.window.window());
+            app.window.set_ready(true);
+            app.refresh();
+            app.start();
+        }
+    });
+    app.window.run()?;
+    app.save();
+    #[cfg(windows)]
+    drop(tray);
+    drop(soloist);
+    APP.set(None);
+    Ok(())
+}
+
+#[test]
+fn soloist_track() {
+    let cover =
+        json!([{"url":"https://i/large","size":"large"},{"url":"https://i/small","size":"small"}]);
+    let item = json!({"uri":"spotify:track:abc","entity_type":"track","decorations":{
+        "identity":{"name":"Vento"},
+        "parent":{"entity":{"decorations":{"visual_identity":{"cover":cover}}}},
+        "creators":[{"entity":{"decorations":{"identity":{"name":"Ana"}}}},{"entity":{"decorations":{"identity":{"name":"Trio"}}}}],
+        "playback":{"duration_ms":65000,"content_ratings":["explicit"]}}});
+    let song = track(&item);
+    assert_eq!(
+        (&song["id"], &song["name"]),
+        (&json!("abc"), &json!("Vento"))
+    );
+    assert_eq!(song["album"]["images"][0]["url"], "https://i/small");
+    assert_eq!(artists(&song), "Ana, Trio");
+    assert_eq!(
+        (&song["explicit"], &song["duration_ms"]),
+        (&json!(true), &json!(65000))
+    );
+    assert_eq!(clock(65_999.0), "1:05");
+}
+
+#[test]
+fn position_follows_the_anchor() {
+    let mut player = Player {
+        live: true,
+        item: json!({"uri":"spotify:track:abc","decorations":{"playback":{"duration_ms":60000}}}),
+        ..Default::default()
+    };
+    player.anchor(&json!({"position_ms":30000,"speed":0.0}), true);
+    assert_eq!(player.position(), 30000.0);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    player.anchor(
+        &json!({"position_ms":1000,"timestamp_ms":now - 5000,"speed":1.0}),
+        true,
+    );
+    assert!((6000.0..7000.0).contains(&player.position()));
+    // Um relógio muito diferente não pode levar a música ao fim.
+    player.anchor(
+        &json!({"position_ms":1000,"timestamp_ms":1,"speed":1.0}),
+        true,
+    );
+    assert!(player.position() < 2000.0);
+}
