@@ -1195,6 +1195,7 @@ dependencies = [
  "ureq",
  "url",
  "webbrowser",
+ "windows",
  "windows-sys 0.61.2",
 ]
 

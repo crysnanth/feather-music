@@ -162,6 +162,8 @@ struct App {
     player: RefCell<Player>,
     ticker: slint::Timer,
     ticks: Cell<u32>,
+    #[cfg(windows)]
+    media: std::cell::OnceCell<crate::media::Media>,
 }
 
 /// O que o Soloist informou por último, ou a música guardada enquanto ele não toca.
@@ -620,8 +622,55 @@ impl App {
         }
         drop(player);
         self.refresh();
+        #[cfg(windows)]
+        if changed {
+            self.show_media();
+        }
         if changed || event["type"] == "volume_changed" {
             self.save();
+        }
+    }
+
+    #[cfg(windows)]
+    fn listen_media(&self) {
+        use crate::media::{Key, Media};
+        let found = Media::new(crate::window::handle(), |key| {
+            with(move |app| {
+                let (live, playing) = {
+                    let player = app.player.borrow();
+                    (player.live, player.playing)
+                };
+                match key {
+                    Key::Play if live && !playing => app.remote.send("play", Value::Null),
+                    Key::Pause if live && playing => app.remote.send("pause", Value::Null),
+                    Key::Next if live => app.remote.send("skip_next", Value::Null),
+                    Key::Previous if live => app.remote.send("skip_prev", Value::Null),
+                    _ => (),
+                }
+            });
+        });
+        match found {
+            Ok(media) => drop(self.media.set(media)),
+            Err(e) => eprintln!("Teclas de mídia indisponíveis: {e}"),
+        }
+    }
+
+    /// Leva a música e o estado ao painel de mídia do Windows.
+    #[cfg(windows)]
+    fn show_media(&self) {
+        let player = self.player.borrow();
+        let song = &player.saved;
+        if let Some(media) = self.media.get() {
+            let shown = media.status(player.live, player.playing).and_then(|()| {
+                media.song(
+                    song["name"].as_str().unwrap_or_default(),
+                    &artists(song),
+                    song["album"]["images"][0]["url"].as_str(),
+                )
+            });
+            if let Err(e) = shown {
+                eprintln!("Painel de mídia: {e}");
+            }
         }
     }
 
@@ -832,6 +881,8 @@ pub fn run() -> Result<()> {
         }),
         ticker: slint::Timer::default(),
         ticks: Cell::default(),
+        #[cfg(windows)]
+        media: std::cell::OnceCell::new(),
         window,
     });
     app.window.set_tracks(ModelRc::from(
@@ -856,6 +907,8 @@ pub fn run() -> Result<()> {
                 rows.size.set(size);
             }
             crate::window::remember(app.window.window());
+            #[cfg(windows)]
+            app.listen_media();
             app.window.set_ready(true);
             app.refresh();
             app.start();

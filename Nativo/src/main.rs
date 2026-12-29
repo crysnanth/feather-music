@@ -3,6 +3,8 @@
 
 mod api;
 mod covers;
+#[cfg(windows)]
+mod media;
 mod soloist;
 mod ui;
 mod window;
@@ -27,10 +29,10 @@ mod state;
 mod tray;
 #[cfg(windows)]
 #[path = "../../Feather/src/windows.rs"]
-mod windows;
+mod dialogs;
 
 #[cfg(windows)]
-use windows::dialog;
+use dialogs::dialog;
 
 slint::include_modules!();
 
