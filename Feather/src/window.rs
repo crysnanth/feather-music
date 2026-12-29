@@ -11,7 +11,10 @@ use tao::platform::run_return::EventLoopExtRunReturn;
 use tao::platform::windows::{EventLoopBuilderExtWindows, IconExtWindows, WindowExtWindows};
 use tao::window::{Icon, Theme, WindowBuilder};
 use tiny_http::Server;
-use wry::{NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
+use wry::{
+    MemoryUsageLevel, NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows,
+    WebViewExtWindows,
+};
 
 const DOWNLOAD: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 // Com a versão 122, o Spotify recusou as licenças das músicas. A 156 e a 159 tocaram normalmente.
@@ -140,6 +143,7 @@ fn run(
     HANDLE.store(window.hwnd() as isize, Ordering::Release);
     let _ = sender.send(Ok(events.create_proxy()));
     let mut deadline = None;
+    let mut visible = true;
     events.run_return(|event, _, flow| {
         match event {
             Event::WindowEvent {
@@ -150,6 +154,28 @@ fn run(
                 window.set_visible(false);
                 let _ = view.load_url("about:blank");
                 deadline = Some(Instant::now() + Duration::from_millis(1000));
+            }
+            // Em segundo plano, o WebView2 devolve memória ao Windows. A música continua tocando.
+            Event::WindowEvent {
+                event: WindowEvent::Focused(focused),
+                ..
+            } => {
+                let _ = view.set_memory_usage_level(if focused {
+                    MemoryUsageLevel::Normal
+                } else {
+                    MemoryUsageLevel::Low
+                });
+            }
+            // Minimizada, a janela informa tamanho zero e a página não precisa ser desenhada.
+            Event::WindowEvent {
+                event: WindowEvent::Resized(size),
+                ..
+            } if deadline.is_none() => {
+                let shown = size.width > 0 && size.height > 0;
+                if shown != visible {
+                    visible = shown;
+                    let _ = view.set_visible(shown);
+                }
             }
             Event::UserEvent(()) => deadline = Some(Instant::now()),
             _ => (),
