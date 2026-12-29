@@ -36,6 +36,6 @@ As teclas de reprodução, pausa, próxima e anterior usam a sessão de mídia d
 
 ## Pacote Debian 13 (amd64)
 
-Com o Brave instalado, abra o terminal na pasta do arquivo .deb e execute `sudo apt install ./feather-music_0.17.1-1_amd64.deb`. O comando instalado é `feather-music` no lugar de `./feather`. O menu abre o modo gráfico. Se já usava o atalho portátil, ele tem prioridade. Use o script Instalar.sh fornecido junto ao pacote para guardar uma cópia do atalho original após a instalação. Os logins continuam no cofre do usuário. A extensão do painel é opcional no GNOME 48 e pode ser ativada em Extensões após iniciar uma nova sessão.
+Com o Brave instalado, abra o terminal na pasta do arquivo .deb e execute `sudo apt install ./feather-music_0.17.2-1_amd64.deb`. O comando instalado é `feather-music` no lugar de `./feather`. O menu abre o modo gráfico. Se já usava o atalho portátil, ele tem prioridade. Use o script Instalar.sh fornecido junto ao pacote para guardar uma cópia do atalho original após a instalação. Os logins continuam no cofre do usuário. A extensão do painel é opcional no GNOME 48 e pode ser ativada em Extensões após iniciar uma nova sessão.
 
 Para remover o pacote use `sudo apt remove feather-music`. Isso preserva as credenciais. Para apagá-las, use `feather-music --logout` antes de desinstalar. Para restaurar o atalho portátil após a remoção, renomeie o arquivo feather-music.desktop.portatil na pasta de aplicativos do usuário para feather-music.desktop.
