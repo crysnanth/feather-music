@@ -76,19 +76,6 @@ jobs:
           path: instaladores
       - run: ./testar-instaladores.ps1 instaladores
         shell: pwsh
-      - name: TEMPORARIO - a 0.17.0 com defeito deve reprovar
-        if: always()
-        shell: pwsh
-        run: |
-          mkdir ruim | Out-Null
-          $u = 'https://github.com/crysnanth/feather-music/releases/download/windows-0.17.0'
-          Invoke-WebRequest "$u/Instalar-Feather-Music-0.17.0.exe" -OutFile ruim/Instalar-Feather-Music-0.17.0.exe
-          Invoke-WebRequest "$u/Instalar-Feather-Standalone-0.1.0.exe" -OutFile ruim/Instalar-Feather-Standalone-0.1.0.exe
-          $erro = ''
-          try { ./testar-instaladores.ps1 ruim } catch { $erro = "$_" }
-          Write-Output "Resultado: $erro"
-          if ($erro -notmatch 'fechou sozinho') { exit 1 }
-          exit 0
   publicar:
     needs: [gerar, abrir]
     if: github.ref == 'refs/heads/main'
