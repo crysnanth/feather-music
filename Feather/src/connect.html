@@ -149,15 +149,16 @@ if(online){
  message.textContent='Conectando ao Spotify…'
  button.textContent='Cancelar'
 }
-let player,heartbeat,clock,ended=false,releaseMedia=()=>{}
+let player,heartbeat,clock,ended=false,releaseMedia=()=>{},snapshot=()=>{}
 function time(ms){
  const seconds=Math.floor(ms/1000)
  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
 }
-const send=path=>fetch('/'+path,{method:'POST',headers:{'X-Feather':key},redirect:'error',keepalive:path==='stop'})
+const send=(path,body)=>fetch('/'+path,{method:'POST',body,headers:{'X-Feather':key},redirect:'error',keepalive:path==='stop'})
 function finish(text,result='error'){
  if(ended)return
  ended=true
+ const last=snapshot()
  clearTimeout(timer)
  clearInterval(heartbeat)
  clearInterval(clock)
@@ -167,7 +168,7 @@ function finish(text,result='error'){
  player?.disconnect()
  message.textContent=text+' Pode fechar esta janela.'
  button.hidden=true
- send(result).catch(()=>{})
+ send(result,result==='stop'?last:undefined).catch(()=>{})
 }
 const timer=setTimeout(()=>finish('Tempo esgotado.'),45000)
 button.onclick=$('#disconnect').onclick=()=>finish('Sessão encerrada.',online?'stop':'error')
@@ -182,12 +183,18 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
    if(!ended)cb(token)
   }catch{finish('Falha ao obter ou renovar a autorização. Reabra o Feather.','auth')}
  }
- player=new Spotify.Player({name:online?'Feather Music':'Feather · Diagnóstico',getOAuthToken:requestToken})
+ // O volume entra na criação do player para a primeira música já começar nele.
+ let saved={}
+ if(online)try{saved=await (await send('state')).json()}catch{}
+ if(ended)return
+ player=new Spotify.Player({name:online?'Feather Music':'Feather · Diagnóstico',getOAuthToken:requestToken,volume:(saved.volume??100)/100})
  const pause=$('#pause'),volume=$('#volume'),warning=$('#warning')
+ let level
+ const save=()=>send('save',snapshot()).catch(()=>{})
  async function syncVolume(){
   try{
    const value=await player.getVolume()
-   volume.value=Math.round(value*100)
+   volume.value=level=Math.round(value*100)
    volume.disabled=false
    $('#level').textContent=volume.value+'%'
   }catch{volume.disabled=true;warning.textContent='Volume indisponível.'}
@@ -198,8 +205,12 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
   try{await player.setVolume(Number(volume.value)/100);warning.textContent=''}
   catch{warning.textContent='Falha ao ajustar o volume.'}
   await syncVolume()
+  save()
  }
  let playback=null,busy=false
+ // Última música e a função que calcula onde ela está agora.
+ let last=null,position=()=>0
+ snapshot=()=>JSON.stringify({volume:level,track:last,position:last?Math.round(position()):undefined})
  const back=$('#back'),forward=$('#forward')
  const seek=$('#seek'),shuffle=$('#shuffle'),repeat=$('#repeat')
  let dragging=false
@@ -256,7 +267,15 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
   if(!seek.disabled&&target>=0)await transport(()=>player.seek(target))
  }
  seek.onpointercancel=()=>{dragging=false;schedule()}
- pause.onclick=()=>transport(()=>playback.paused?player.resume():player.pause())
+ // A música restaurada ainda não está no player: o Spotify a inicia de onde parou.
+ async function resume(){
+  await player.activateElement()
+  while(loading&&!ended)await new Promise(done=>setTimeout(done,100))
+  await run(async()=>{
+   for(const path of ['control','resume'])if(!(await send(path)).ok)throw Error()
+  })
+ }
+ pause.onclick=()=>transport(()=>playback.restored?resume():playback.paused?player.resume():player.pause())
  back.onclick=()=>transport(()=>player.previousTrack())
  forward.onclick=()=>transport(()=>player.nextTrack())
  const media=globalThis.navigator?.mediaSession
@@ -540,25 +559,35 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
   if(!ended&&!document.hidden&&updateClock&&updateClock())clock=setInterval(()=>{if(!updateClock())clearInterval(clock)},1000)
  }
  if(online)addEventListener('visibilitychange',schedule)
- if(online)player.addListener('player_state_changed',state=>{
-  if(ended)return
+ function change(state){
+  // Sem música no player, a restaurada continua na tela.
+  if(ended||!state&&playback?.restored)return
   const track=state?.track_window?.current_track
   const active=track?.type==='track'
   if(track?.id!==playback?.track_window?.current_track?.id)dragging=false
   const duration=state?.duration||track?.duration_ms
   const timed=active&&duration>0
   updateClock=null
+  const stopped=position()
+  position=()=>stopped
   if(timed){
    seek.max=duration
    const start=performance.now()
+   position=()=>Math.min(duration,Math.max(0,(state.position||0)+(state.paused?0:performance.now()-start)))
    updateClock=()=>{
-    const position=Math.min(duration,Math.max(0,(state.position||0)+(state.paused?0:performance.now()-start)))
-    if(!dragging){seek.value=position;showTime(position)}
-    return !state.paused&&position<duration
+    const now=position()
+    if(!dragging){seek.value=now;showTime(now)}
+    return !state.paused&&now<duration
    }
   }
   else{seek.max=1;seek.value=0;$('#clock').textContent='0:00 / 0:00'}
   schedule()
+  if(active){
+   const id=track.linked_from?.id||track.id
+   const changed=id!==last?.id||state.paused!==playback?.paused
+   last={type:'track',id,name:track.name,explicit:track.explicit,duration_ms:duration,artists:(track.artists||[]).map(a=>({name:a.name})),album:{images:(track.album?.images||[]).slice(-1).map(i=>({url:i.url}))}}
+   if(changed&&!state.restored)save()
+  }
   playback=active?state:null
   syncMedia(active)
   controls()
@@ -578,7 +607,10 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
   img.hidden=!url?.startsWith('https://')
   $('#nocover').hidden=!img.hidden
   if(!img.hidden&&img.src!==url)img.src=url
- })
+ }
+ if(online)player.addListener('player_state_changed',change)
+ // A última música volta pausada. Até tocar, só o botão Retomar funciona.
+ if(saved.track)change({restored:true,paused:true,position:saved.position||0,track_window:{current_track:saved.track},disallows:{skipping_prev:true,skipping_next:true,seeking:true,toggling_shuffle:true,toggling_repeat_context:true,toggling_repeat_track:true}})
  player.addListener('ready' ,async({device_id})=>{
   if(!device_id||ended||heartbeat)return
   if(!online)return finish('O Spotify reconheceu este computador. Dispositivo de teste desconectado.','ready')
@@ -586,7 +618,7 @@ window.onSpotifyWebPlaybackSDKReady=async()=>{
   let updating
   const report=async path=>{
    try{
-    const response=await send(path)
+    const response=await send(path,path==='ping'?snapshot():undefined)
     if(!response.ok)throw Error()
     if(path==='ping' && response.status===200){
      const line=await response.text()

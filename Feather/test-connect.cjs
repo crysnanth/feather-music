@@ -1,8 +1,8 @@
 const vm=require('node:vm'),assert=require('node:assert/strict')
 const page=require('fs').readFileSync(__dirname+'/src/connect.html','utf8')
 const js=page.split('<script>')[1].split('</script>')[0]
-async function check(mode,event,exit,likedSaved=true){
- const calls=[],listeners={},button={}
+async function check(mode,event,exit,likedSaved=true,saved={}){
+ const calls=[],bodies={},listeners={},button={}
  const el={'#sair':button},library=[]
  const id=c=>c.repeat(22)
  let ping,token,level=.8,paused=false,ticking=false
@@ -16,8 +16,11 @@ async function check(mode,event,exit,likedSaved=true){
  const items=view==='list'?[{id:id('p'),name:'Minha lista',playable:false}]:[{id:id(first?'a':'b'),name:view+' '+args.get('q'),artists:'Artist',duration:189000,playable:true,image:'https://i.scdn.co/a'},{id:id('x'),name:'Fora',artists:'',playable:false}]
  return {ok:true,json:async()=>({items,next:first&&view!=='list'?50:null})}
  }
+ bodies[p]=o.body&&JSON.parse(o.body)
+ if(p==='/state')return {ok:true,json:async()=>saved}
+ if(p==='/save')return {ok:true}
  calls.push(p);return {status:p==='/ping'&&exit==='close'?202:200,ok:exit!=='lost'||p!='/ping',text:async()=>'fake'}},Spotify:{Player:class{
- constructor(o){token=o.getOAuthToken}
+ constructor(o){token=o.getOAuthToken;level=o.volume}
  addListener(e,fn){listeners[e]=fn}
  async connect(){await token(t=>assert.equal(t,'fake'));await listeners[event]({device_id:'test'});return true}
  async activateElement(){}
@@ -35,6 +38,33 @@ async function check(mode,event,exit,likedSaved=true){
  if(mode==='online'){
  assert.deepEqual(calls,['/token','/ready/test'])
  const rows=()=>el['#tracks'].children
+ if(saved.track){
+  // Volume e última música voltam, sem tocar nada antes do clique.
+  assert.equal(level,.35)
+  assert.equal(el['#volume'].value,35)
+  assert.equal(el['#song'].textContent,'Guardada')
+  assert.equal(el['#clock'].textContent,'1:05 / 3:12')
+  assert.equal(el['#pause'].title,'Retomar')
+  assert.equal(rows()[0].className,'tocando')
+  assert(!el['#pause'].disabled)
+  for(const control of ['#forward','#back','#seek','#shuffle','#repeat'])assert(el[control].disabled)
+  listeners.player_state_changed(null)
+  assert.equal(el['#song'].textContent,'Guardada')
+  // Fechar sem tocar mantém o que estava guardado.
+  await ping()
+  assert.deepEqual(bodies['/ping'],saved)
+  await el['#pause'].onclick()
+  assert.deepEqual(calls.splice(2),['/ping','/control','/resume'])
+  const track={...saved.track,id:id('z'),linked_from:{id:id('a')}}
+  listeners.player_state_changed({paused:true,duration:192000,position:70000,track_window:{current_track:track}})
+  assert(!el['#forward'].disabled)
+  listeners.player_state_changed(null)
+  listeners.pagehide()
+  assert.deepEqual(bodies['/stop'],{...saved,position:70000})
+  return
+ }
+ assert.equal(level,1)
+ assert.equal(el['#song']?.textContent,undefined)
  // Playlists e músicas aparecem sem nenhum clique.
  assert.equal(el['#app'].hidden,false)
  assert.equal(el['#lista'].children[0].children[0].children[1].children[0].textContent,'Minha lista')
@@ -142,6 +172,8 @@ async function check(mode,event,exit,likedSaved=true){
  el['#volume'].value='35'
  await el['#volume'].onchange()
  assert.equal(level,.35)
+ assert.equal(bodies['/save'].volume,35)
+ assert.equal(bodies['/save'].track.name,'Teste')
  change({paused:true,disallows:{skipping_next:true},track_window:{current_track:track,next_tracks:[track]}})
  assert(el['#forward'].disabled)
  await handlers.nexttrack()
@@ -167,4 +199,4 @@ async function check(mode,event,exit,likedSaved=true){
  assert.deepEqual(calls,['/token','/ready/test','/token','/ping','disconnect',exit==='lost'?'/error':'/stop'])
  }else assert.deepEqual(calls,['/token','disconnect',event==='ready'?'/ready':'/auth'])
 }
-Promise.all([check('test','ready'),check('test','authentication_error'),...['button','close','lost'].map(e=>check('online','ready',e)),check('online','ready','button',false)]).then(()=>console.log('OK'))
+Promise.all([check('test','ready'),check('test','authentication_error'),...['button','close','lost'].map(e=>check('online','ready',e)),check('online','ready','button',false),check('online','ready','button',true,{volume:35,track:{type:'track',id:'a'.repeat(22),name:'Guardada',explicit:false,duration_ms:192000,artists:[{name:'Artista'}],album:{images:[]}},position:65000})]).then(()=>console.log('OK'))

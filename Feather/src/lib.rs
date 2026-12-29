@@ -5,6 +5,7 @@ mod metrics;
 mod playback;
 mod server;
 mod spotify;
+mod state;
 #[cfg(windows)]
 mod tray;
 #[cfg(any(windows, test))]
@@ -80,6 +81,7 @@ fn launch() -> Result<()> {
         forget(&sdk_entry()?)?;
         forget(&liked_entry()?)?;
         forget(&control_entry()?)?;
+        state::forget()?;
         println!("Login local removido.");
         #[cfg(windows)]
         dialog("--info", "Logins locais removidos.");
@@ -149,6 +151,7 @@ fn launch() -> Result<()> {
             forget(&sdk_entry()?)?;
             forget(&liked_entry()?)?;
             forget(&control_entry()?)?;
+            state::forget()?;
             println!("Login local removido.");
             break;
         }
