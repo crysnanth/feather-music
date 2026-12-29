@@ -1,6 +1,6 @@
-Feather Standalone 0.1.0 • Windows x64
+Feather Standalone 0.1.1 • Windows x64
 
-1. Abra Instalar-Feather-Standalone-0.1.0.exe. Não precisa de administrador, conta, internet ou navegador.
+1. Abra Instalar-Feather-Standalone-0.1.1.exe. Não precisa de administrador, conta, internet ou navegador.
 2. Na última tela, clique em Concluir. O Feather Standalone abre e cria um atalho na área de trabalho. Depois, abra pelo atalho ou procure Feather Standalone no Menu Iniciar.
 3. Clique em Abrir arquivos e escolha uma ou mais músicas MP3, FLAC, Ogg Vorbis ou WAV.
 

@@ -15,6 +15,13 @@ version=$(sed -n 's/^version *= *"\([0-9.]*\)"$/\1/p' Cargo.toml)
 target=x86_64-pc-windows-gnu
 cargo build --release --locked --target "$target"
 exe=$(realpath "${CARGO_TARGET_DIR:-target}/$target/release/$bin.exe")
+# O Rust 1.101 com binutils anterior ao 2.44 gera um programa que fecha ao abrir no Windows
+# (https://github.com/rust-lang/rust/issues/168322). O Wine não mostra a falha.
+# Um executável de 64 bits não deve ter relocações HIGHLOW, de 32 bits.
+relocacoes=$(x86_64-w64-mingw32-objdump -p "$exe")
+case "$relocacoes" in
+ *HIGHLOW*) echo "Relocações de 32 bits em $exe: ele não abriria no Windows. Use o Rust 1.100.1 ou binutils 2.44 ou mais novo." >&2; exit 1 ;;
+esac
 # O executável do Feather carrega o WebView2 por esta biblioteca da Microsoft, que fica ao lado dele.
 dll=
 if [ "$1" = Feather ]; then
