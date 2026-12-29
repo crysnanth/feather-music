@@ -23,12 +23,7 @@ fn track(row: &Value) -> Option<String> {
             .replace(char::is_control, " "),
     )
 }
-pub(crate) fn tracks(
-    agent: &ureq::Agent,
-    token: &str,
-    path: &str,
-    query: Option<&str>,
-) -> Result<()> {
+pub(crate) fn tracks(agent: &ureq::Agent, token: &str, path: &str, query: Option<&str>) -> Result<()> {
     let mut offset = 0;
     loop {
         let mut request = agent
@@ -71,10 +66,8 @@ pub(crate) fn tracks(
 }
 
 fn playable(view: &str, track: &Value) -> bool {
-    view != "list"
-        && track["type"] == "track"
-        && track["is_playable"] != false
-        && track["is_local"] != true
+    view != "list" && track["type"] == "track"
+        && track["is_playable"] != false && track["is_local"] != true
         && track["restrictions"].is_null()
 }
 
@@ -85,12 +78,8 @@ fn page_limit(view: &str) -> &'static str {
 
 // A última imagem é a menor, suficiente para a miniatura.
 fn image(item: &Value) -> Option<&str> {
-    let images = item["album"]["images"]
-        .as_array()
-        .or_else(|| item["images"].as_array())?;
-    images.last()?["url"]
-        .as_str()
-        .filter(|url| url.starts_with("https://"))
+    let images = item["album"]["images"].as_array().or_else(|| item["images"].as_array())?;
+    images.last()?["url"].as_str().filter(|url| url.starts_with("https://"))
 }
 
 /// Atualiza as faixas que a página pode tocar: playlists e sugestões não alteram a fila,
@@ -126,11 +115,7 @@ fn library_path(view: &str) -> Option<String> {
         _ => None,
     }
 }
-pub(crate) fn library_page(
-    agent: &ureq::Agent,
-    cache: &mut [Option<String>; 2],
-    url: &str,
-) -> Result<String> {
+pub(crate) fn library_page(agent: &ureq::Agent, cache: &mut [Option<String>; 2], url: &str) -> Result<String> {
     let parsed = Url::parse(&format!("http://localhost{url}"))?;
     let args: std::collections::HashMap<_, _> = parsed.query_pairs().collect();
     let view = args.get("view").ok_or("view")?.as_ref();
@@ -207,15 +192,9 @@ fn sdk_track_sources() {
     let track = json!({"type":"track"});
     for view in ["search", "liked", "aaaaaaaaaaaaaaaaaaaaaa"] {
         assert!(playable(view, &track));
-        assert!(!playable(
-            view,
-            &json!({"type":"track","is_playable":false})
-        ));
+        assert!(!playable(view, &json!({"type":"track","is_playable":false})));
         assert!(!playable(view, &json!({"type":"track","is_local":true})));
-        assert!(!playable(
-            view,
-            &json!({"type":"track","restrictions":{"reason":"market"}})
-        ));
+        assert!(!playable(view, &json!({"type":"track","restrictions":{"reason":"market"}})));
     }
     assert!(!playable("list", &track));
 }
@@ -223,20 +202,14 @@ fn sdk_track_sources() {
 #[test]
 fn fila_por_pagina() {
     let page = |id: &str| {
-        serde_json::json!({"items":[{"id":id,"playable":true},{"id":"x","playable":false}]})
-            .to_string()
+        serde_json::json!({"items":[{"id":id,"playable":true},{"id":"x","playable":false}]}).to_string()
     };
     let mut queue = vec!["antiga".to_owned()];
     update_queue(&mut queue, "/library?view=liked&offset=0", &page("a")).unwrap();
     update_queue(&mut queue, "/library?view=liked&offset=50", &page("b")).unwrap();
     assert_eq!(queue, ["a", "b"]);
     update_queue(&mut queue, "/library?view=list&offset=0", &page("c")).unwrap();
-    update_queue(
-        &mut queue,
-        "/library?view=search&q=z&offset=0&suggest=1",
-        &page("c"),
-    )
-    .unwrap();
+    update_queue(&mut queue, "/library?view=search&q=z&offset=0&suggest=1", &page("c")).unwrap();
     assert_eq!(queue, ["a", "b"]);
     update_queue(&mut queue, "/library?view=search&q=z&offset=0", &page("d")).unwrap();
     assert_eq!(queue, ["d"]);
@@ -246,14 +219,8 @@ fn fila_por_pagina() {
 fn miniaturas() {
     use serde_json::json;
     let images = json!([{"url":"https://i.scdn.co/640"},{"url":"https://i.scdn.co/64"}]);
-    assert_eq!(
-        image(&json!({"album":{"images":images}})),
-        Some("https://i.scdn.co/64")
-    );
-    assert_eq!(
-        image(&json!({"images":images})),
-        Some("https://i.scdn.co/64")
-    );
+    assert_eq!(image(&json!({"album":{"images":images}})), Some("https://i.scdn.co/64"));
+    assert_eq!(image(&json!({"images":images})), Some("https://i.scdn.co/64"));
     assert_eq!(image(&json!({"images":null})), None);
     assert_eq!(image(&json!({"images":[{"url":"http://exemplo"}]})), None);
 }
