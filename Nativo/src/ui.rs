@@ -8,6 +8,7 @@ use crate::{FeatherWindow, Item, Result};
 use serde_json::{Value, json};
 use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
+use std::cmp::Reverse;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -17,6 +18,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const FIRST_VOLUME: u64 = 20;
 // Músicas mostradas em "A seguir". A reprodução segue pela fila inteira.
 const NEXT_SHOWN: usize = 3;
+// Segundos tocados para uma música contar como ouvida.
+const LISTENED: u32 = 30;
 
 thread_local!(static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) });
 
@@ -30,6 +33,7 @@ fn with(task: impl FnOnce(&Rc<App>) + Send + 'static) {
     });
 }
 
+#[derive(Clone)]
 struct Row {
     id: String,
     name: String,
@@ -37,6 +41,7 @@ struct Row {
     time: String,
     image: Option<String>,
     playable: bool,
+    pinned: bool,
 }
 
 impl Row {
@@ -53,6 +58,7 @@ impl Row {
                 .map_or(String::new(), clock),
             image: item["image"].as_str().map(str::to_owned),
             playable: list || item["playable"] == true,
+            pinned: false,
         }
     }
 }
@@ -79,14 +85,14 @@ impl Rows {
             end,
         })
     }
-    fn fill(&self, items: &Value, list: bool, clear: bool) {
+    fn fill(&self, items: &Value, clear: bool) {
         let new = items.as_array().into_iter().flatten();
         let mut rows = self.rows.borrow_mut();
         if clear {
             rows.clear();
         }
         let start = rows.len();
-        rows.extend(new.map(|item| Row::new(item, list)));
+        rows.extend(new.map(|item| Row::new(item, false)));
         let count = rows.len() - start;
         drop(rows);
         if clear {
@@ -94,6 +100,10 @@ impl Rows {
         } else {
             self.notify.row_added(start, count);
         }
+    }
+    fn set(&self, rows: Vec<Row>) {
+        self.rows.replace(rows);
+        self.notify.reset();
     }
     fn refresh(&self, changed: impl Fn(&Row) -> bool) {
         let found: Vec<_> = {
@@ -137,6 +147,7 @@ impl Model for Rows {
             covered: cover.is_some(),
             cover: cover.unwrap_or_default(),
             playable: row.playable,
+            pinned: row.pinned,
             active: row.id == *self.active.borrow(),
         })
     }
@@ -145,11 +156,53 @@ impl Model for Rows {
     }
 }
 
+/// Sem acentos nem maiúsculas, para "manha" achar "Manhã".
+fn plain(text: &str) -> String {
+    let base = |c| match c {
+        'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ç' => 'c',
+        'ñ' => 'n',
+        _ => c,
+    };
+    let lower = text.chars().flat_map(char::to_lowercase);
+    // Alguns nomes trazem o acento separado da letra.
+    lower
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+        .map(base)
+        .collect()
+}
+
+/// Playlists que combinam com a pesquisa: fixadas, depois as mais ouvidas, depois a ordem do Spotify.
+fn arrange(all: &[Row], state: &State, q: &str) -> Vec<Row> {
+    let q = plain(q);
+    let found = |row: &&Row| {
+        let name = plain(&row.name);
+        q.split_whitespace().all(|word| name.contains(word))
+    };
+    let mut rows: Vec<_> = all.iter().filter(found).cloned().collect();
+    rows.sort_by_cached_key(|row| {
+        let pin = state.pinned(&row.id);
+        (pin.unwrap_or(usize::MAX), Reverse(state.plays(&row.id)))
+    });
+    for row in &mut rows {
+        row.pinned = state.pinned(&row.id).is_some();
+    }
+    rows
+}
+
 struct App {
     window: FeatherWindow,
     covers: Rc<Covers>,
     tracks: Rc<Rows>,
     playlists: Rc<Rows>,
+    // Todas as playlists, na ordem do Spotify. `playlists` tem só as mostradas.
+    lists: RefCell<Vec<Row>>,
+    // Música tocando e há quantos segundos, para contar as ouvidas.
+    heard: RefCell<(String, u32)>,
     suggestions: Rc<Rows>,
     api: mpsc::Sender<Job>,
     remote: Remote,
@@ -348,27 +401,72 @@ impl App {
     fn lists(&self, offset: u64) {
         self.window
             .set_side("Carregando… Se solicitado, autorize a leitura no Spotify.".into());
+        self.fetch_lists(offset);
+    }
+    fn fetch_lists(&self, offset: u64) {
         self.job(move |api| {
             let page = api.load("list", offset, "", "");
             with(move |app| app.show_lists(page, offset));
         });
     }
     fn show_lists(&self, page: std::result::Result<Value, u16>, offset: u64) {
-        let text = match page {
+        // A lista foi recarregada enquanto esta página vinha.
+        if offset != 0 && self.more.get() != Some(offset) {
+            return;
+        }
+        let error = match page {
             Ok(page) => {
-                self.playlists.fill(&page["items"], true, offset == 0);
-                self.more.set(page["next"].as_u64());
-                let empty = self.playlists.row_count() == 0;
-                if empty {
-                    "Nenhuma playlist na sua conta."
-                } else {
-                    ""
+                let mut lists = self.lists.borrow_mut();
+                if offset == 0 {
+                    lists.clear();
                 }
+                let new = page["items"].as_array().into_iter().flatten();
+                lists.extend(new.map(|item| Row::new(item, true)));
+                self.more.set(page["next"].as_u64());
+                // A pesquisa e a ordem precisam de todas as playlists.
+                if let Some(offset) = self.more.get() {
+                    self.fetch_lists(offset);
+                }
+                None
             }
-            Err(status) => failure("list", status),
+            Err(status) => Some(failure("list", status)),
         };
-        self.window.set_more_lists(self.more.get().is_some());
+        self.arrange_lists();
+        // O botão só aparece para tentar de novo o que faltou.
+        self.window
+            .set_more_lists(error.is_some() && self.more.get().is_some());
+        if let Some(error) = error {
+            self.window.set_side(error.into());
+        }
+    }
+    fn arrange_lists(&self) {
+        let q = self.window.get_list_query();
+        let lists = self.lists.borrow();
+        let rows = arrange(&lists, &self.state.lock().unwrap(), &q);
+        let text = if lists.is_empty() {
+            "Nenhuma playlist na sua conta."
+        } else if rows.is_empty() {
+            "Nenhuma playlist com esse nome."
+        } else {
+            ""
+        };
+        self.playlists.set(rows);
         self.window.set_side(text.into());
+    }
+    fn pin(&self, index: usize) {
+        let id = self
+            .playlists
+            .rows
+            .borrow()
+            .get(index)
+            .map(|row| row.id.clone());
+        let Some(id) = id else {
+            return;
+        };
+        if let Err(e) = self.state.lock().unwrap().pin(&id) {
+            eprintln!("Falha ao guardar a playlist fixada: {e}");
+        }
+        self.arrange_lists();
     }
 
     /// Mostra uma lista. Com `play`, também toca essa faixa e as seguintes.
@@ -404,7 +502,7 @@ impl App {
         self.next.set(page["next"].as_u64());
         self.extending.set(false);
         self.window.invoke_scroll_top();
-        self.tracks.fill(&page["items"], false, true);
+        self.tracks.fill(&page["items"], true);
         self.window.set_heading(title.into());
         self.window.set_liked(view == "liked");
         self.playlists.mark(view);
@@ -433,7 +531,7 @@ impl App {
                 match page {
                     Some(Ok(page)) => {
                         app.next.set(page["next"].as_u64());
-                        app.tracks.fill(&page["items"], false, false);
+                        app.tracks.fill(&page["items"], false);
                     }
                     Some(Err(status)) => {
                         app.next.set(None);
@@ -455,9 +553,10 @@ impl App {
             let before = rows[..index].iter().filter(|row| row.playable).count();
             (row.id.clone(), before)
         };
+        let view = self.source.borrow().0.clone();
         self.say("Preparando o Feather…");
         self.job(move |api| {
-            let result = api.play(position, &id);
+            let result = api.play(position, &id, &view);
             with(move |app| app.say(result.err().map_or("", refusal)));
         });
     }
@@ -473,7 +572,7 @@ impl App {
         self.typing.stop();
         self.typed.fetch_add(1, Ordering::AcqRel);
         self.window.set_highlighted(-1);
-        self.suggestions.fill(&Value::Null, false, true);
+        self.suggestions.fill(&Value::Null, true);
     }
     fn suggest(&self) {
         let q = self.window.get_query().trim().to_owned();
@@ -504,7 +603,7 @@ impl App {
                     }
                 }
                 app.window.set_highlighted(-1);
-                app.suggestions.fill(&page["items"], false, true);
+                app.suggestions.fill(&page["items"], true);
             });
         });
     }
@@ -822,9 +921,24 @@ impl App {
         if !window.window().is_minimized() {
             window.set_position(self.player.borrow().position() as f32);
         }
+        self.count();
         self.ticks.set(self.ticks.get() + 1);
         if self.ticks.get().is_multiple_of(30) {
             self.save();
+        }
+    }
+    /// Chamado a cada segundo tocado.
+    fn count(&self) {
+        let player = self.player.borrow();
+        let mut heard = self.heard.borrow_mut();
+        if heard.0 != player.id() {
+            *heard = (player.id().to_owned(), 0);
+        }
+        heard.1 += 1;
+        if heard.1 == LISTENED
+            && let Err(e) = self.state.lock().unwrap().listened(&heard.0)
+        {
+            eprintln!("Falha ao contar a música ouvida: {e}");
         }
     }
     fn save(&self) {
@@ -888,6 +1002,13 @@ impl App {
             };
             if let Some((id, name)) = found {
                 app.browse(id, name, String::new(), None);
+            }
+        });
+        on!(on_pin_playlist, |app, index| app.pin(index as usize));
+        on!(on_filter_lists, |app| {
+            // Sem playlists, a mensagem de carregamento ou de erro continua.
+            if !app.lists.borrow().is_empty() {
+                app.arrange_lists();
             }
         });
         on!(on_reload_lists, |app| app.lists(0));
@@ -967,6 +1088,8 @@ pub fn run() -> Result<()> {
             }
         }),
         playlists: Rows::new(&covers, || ()),
+        lists: RefCell::default(),
+        heard: RefCell::default(),
         suggestions: Rows::new(&covers, || ()),
         covers,
         api: api::start(remote.clone(), state.clone()),
@@ -1011,6 +1134,7 @@ pub fn run() -> Result<()> {
     app.connect();
     APP.set(Some(app.clone()));
     app.window.set_device(NAME.into());
+    app.window.set_version(env!("CARGO_PKG_VERSION").into());
     #[cfg(windows)]
     {
         crate::update::start();
@@ -1099,4 +1223,41 @@ fn position_follows_the_anchor() {
         true,
     );
     assert!(player.position() < 2000.0);
+}
+
+#[test]
+fn playlists_in_order() {
+    let id = |letter: &str| letter.repeat(22);
+    let all: Vec<_> = [
+        ("a", "Treino"),
+        ("b", "Manhã tranquila"),
+        ("c", "Rock"),
+        ("d", "MANHA\u{303} DE AÇÃO"),
+    ]
+    .iter()
+    .map(|(letter, name)| Row::new(&json!({"id":id(letter),"name":name}), true))
+    .collect();
+    let mut state = State::open(None);
+    let names = |state: &State, q: &str| -> String {
+        let rows = arrange(&all, state, q);
+        rows.iter().map(|row| &row.id[..1]).collect()
+    };
+    assert_eq!(names(&state, ""), "abcd");
+    assert_eq!(names(&state, " manha "), "bd");
+    assert_eq!(names(&state, "acao manhã"), "d");
+    assert_eq!(names(&state, "jazz"), "");
+    let song = id("z");
+    let queue = json!({"uris":[format!("spotify:track:{song}")]});
+    for (list, times) in [("c", 2), ("b", 1), ("d", 1)] {
+        state.queue(&queue, Some(&id(list))).unwrap();
+        for _ in 0..times {
+            state.listened(&song).unwrap();
+        }
+    }
+    assert_eq!(names(&state, ""), "cbda");
+    // Fixadas vêm primeiro, mesmo menos ouvidas.
+    state.pin(&id("a")).unwrap();
+    assert_eq!(names(&state, ""), "acbd");
+    state.pin(&id("a")).unwrap();
+    assert_eq!(names(&state, ""), "cbda");
 }

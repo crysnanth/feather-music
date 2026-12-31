@@ -19,6 +19,7 @@ export struct Item {
     covered: bool,
     playable: bool,
     active: bool,
+    pinned: bool,
 }
 
 component Capa inherits Rectangle {
@@ -42,13 +43,18 @@ component Linha inherits Rectangle {
     in property <bool> selected;
     in property <bool> filled: true;
     in property <color> hover: Cor.realce;
+    // Mostra o alfinete nas fixadas e, nas outras, ao passar o mouse.
+    in property <bool> pinnable;
+    property <bool> over: area.has-hover || (pinnable && pin-area.has-hover);
+    property <bool> pin-shown: pinnable && (item.pinned || over);
     callback clicked();
+    callback pin();
     height: 53px;
     border-radius: 8px;
-    background: (selected && filled) || (area.has-hover && item.playable) ? hover : transparent;
+    background: (selected && filled) || (over && item.playable) ? hover : transparent;
     HorizontalLayout {
         padding-left: 8px;
-        padding-right: 12px;
+        padding-right: pin-shown ? 38px : 12px;
         spacing: 11px;
         opacity: item.playable ? 1 : 0.45;
         VerticalLayout {
@@ -67,6 +73,19 @@ component Linha inherits Rectangle {
         enabled: item.playable;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+    pin-area := TouchArea {
+        x: parent.width - self.width;
+        width: root.pinnable ? 36px : 0px;
+        enabled: root.pinnable;
+        mouse-cursor: pointer;
+        clicked => { root.pin(); }
+        if root.pin-shown: Image {
+            source: @image-url("pin.svg");
+            colorize: pin-area.has-hover ? Cor.texto : item.pinned ? Cor.cor : Cor.suave;
+            width: 18px;
+            height: 18px;
+        }
     }
 }
 
@@ -252,6 +271,8 @@ export component FeatherWindow inherits Window {
 
     in property <string> device;
     in property <string> update;
+    in property <string> version;
+    in-out property <string> list-query <=> filter.text;
     // Passo da primeira conexão: 0 pronto, 1 baixar, 2 chave, 3 celular.
     in property <int> setup;
     in property <bool> setup-busy;
@@ -262,6 +283,8 @@ export component FeatherWindow inherits Window {
 
     callback open-liked();
     callback open-playlist(int);
+    callback pin-playlist(int);
+    callback filter-lists();
     callback reload-lists();
     callback load-more-lists();
     callback play(int);
@@ -279,6 +302,7 @@ export component FeatherWindow inherits Window {
     callback disconnect();
     pure callback clock(float) -> string;
 
+    function refilter() { lists.content-y = 0px; root.filter-lists(); }
     public function scroll-top() { list.content-y = 0px; }
 
     if !root.ready: VerticalLayout {
@@ -317,6 +341,41 @@ export component FeatherWindow inherits Window {
                         Text { text: "Playlists"; color: Cor.suave; font-size: 13.6px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
                         Icone { icon: @image-url("reload.svg"); mode: true; width: 34px; clicked => { root.reload-lists(); } }
                     }
+                    Rectangle {
+                        height: 34px;
+                        border-radius: 17px;
+                        background: Cor.fundo;
+                        border-width: filter.has-focus ? 2px : 1px;
+                        border-color: filter.has-focus ? Cor.cor : Cor.linha;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 4px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                clip: true;
+                                if filter.text == "": Text { x: 0; height: 100%; text: "Buscar playlist"; color: Cor.suave; font-size: 14px; vertical-alignment: center; }
+                                filter := TextInput {
+                                    width: 100%;
+                                    height: 100%;
+                                    color: Cor.texto;
+                                    font-size: 14px;
+                                    selection-background-color: #3f6f66;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    edited => { root.refilter(); }
+                                    key-pressed(e) => {
+                                        if (e.text == Key.Escape && self.text != "") { self.text = ""; root.refilter(); return accept; }
+                                        reject
+                                    }
+                                }
+                            }
+                            if filter.text != "": VerticalLayout {
+                                alignment: center;
+                                Icone { icon: @image-url("clear.svg"); flat: true; width: 30px; clicked => { filter.text = ""; root.refilter(); filter.focus(); } }
+                            }
+                        }
+                    }
+                    Rectangle { height: 8px; }
                     lists := ListView {
                         vertical-stretch: 1;
                         for item[i] in root.playlists: Rectangle {
@@ -327,7 +386,9 @@ export component FeatherWindow inherits Window {
                                 width: parent.width - (root.playlists.length * 53px > lists.visible-height ? 16px : 0px);
                                 item: item;
                                 selected: item.active;
+                                pinnable: true;
                                 clicked => { root.open-playlist(i); }
+                                pin => { root.pin-playlist(i); }
                             }
                         }
                     }
@@ -344,8 +405,9 @@ export component FeatherWindow inherits Window {
                     }
                     HorizontalLayout {
                         padding-top: 8px;
-                        alignment: start;
+                        padding-right: 8px;
                         Botao { text: "Desconectar"; clicked => { root.disconnect(); } }
+                        Text { text: "Versão " + root.version; color: Cor.suave; font-size: 13px; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; }
                     }
                 }
             }

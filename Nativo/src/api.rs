@@ -71,20 +71,20 @@ impl Api {
         .map_err(|e| status(&e))
     }
 
-    /// Toca a faixa e as seguintes da lista carregada.
-    pub fn play(&mut self, index: usize, id: &str) -> Result<(), u16> {
+    /// Toca a faixa e as seguintes da lista carregada, que é `view`.
+    pub fn play(&mut self, index: usize, id: &str, view: &str) -> Result<(), u16> {
         let body =
             command(&self.allowed, &format!("{index}/{id}"), "soloist").map_err(|_| 404_u16)?;
-        self.put(&body)
+        self.put(&body, Some(view))
     }
 
     /// Retoma a última música de onde parou.
     pub fn resume(&mut self) -> Result<(), u16> {
         let body = self.state.lock().unwrap().resume().map_err(|_| 404_u16)?;
-        self.put(&body)
+        self.put(&body, None)
     }
 
-    fn put(&mut self, body: &Value) -> Result<(), u16> {
+    fn put(&mut self, body: &Value, origin: Option<&str>) -> Result<(), u16> {
         if !self.remote.activate() {
             return Err(404);
         }
@@ -99,7 +99,7 @@ impl Api {
             }
         }
         if result.is_ok()
-            && let Err(e) = self.state.lock().unwrap().queue(body)
+            && let Err(e) = self.state.lock().unwrap().queue(body, origin)
         {
             eprintln!("Falha ao guardar a fila: {e}");
         }
@@ -166,6 +166,7 @@ fn demo(view: &str, offset: u64) -> String {
             })
         })
         .collect();
-    let next = (view != "list" && offset < 500).then_some(offset + total);
+    let last = if view == "list" { total } else { 500 };
+    let next = (offset < last).then_some(offset + total);
     serde_json::json!({"items":items,"next":next}).to_string()
 }
