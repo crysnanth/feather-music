@@ -94,7 +94,7 @@ jobs:
           name: testes
           path: testes
       # Baixa o Soloist do Spotify e confere a assinatura digital, o que só o Windows faz.
-      - run: ./testes/testes.exe setup:: --include-ignored --nocapture
+      - run: './testes/testes.exe setup:: --include-ignored --nocapture'
         shell: pwsh
       - run: ./testar-instaladores.ps1 instaladores
         shell: pwsh
