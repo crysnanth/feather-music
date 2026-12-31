@@ -226,6 +226,8 @@ struct App {
     started: Cell<bool>,
     // O Soloist atual já respondeu alguma vez.
     connected: Cell<bool>,
+    // Espera a janela parar de se mover para guardar o lugar dela.
+    settling: slint::Timer,
     #[cfg(windows)]
     updates: slint::Timer,
     #[cfg(windows)]
@@ -645,6 +647,9 @@ impl App {
 
     /// Mostra o passo que falta na primeira conexão. A biblioteca só abre depois dela.
     fn step(&self, step: Step, error: &str) {
+        if step != Step::Done {
+            self.mini(false);
+        }
         self.window.set_setup_busy(false);
         self.window.set_setup_error(error.into());
         self.window.set_setup(step as i32);
@@ -905,6 +910,7 @@ impl App {
             let size = (56.0 * window.window().scale_factor()).round() as u32;
             let cover = url.and_then(|url| self.covers.get(url, size));
             let mark = if song["explicit"] == true { " [E]" } else { "" };
+            window.set_artists(artists(song).into());
             window.set_now(Item {
                 name: format!("{}{mark}", song["name"].as_str().unwrap_or_default()).into(),
                 detail: format!("{} · Spotify", artists(song)).into(),
@@ -972,6 +978,54 @@ impl App {
         });
         if let Err(e) = self.state.lock().unwrap().update(&body.to_string()) {
             eprintln!("Falha ao guardar o volume e a música: {e}");
+        }
+    }
+
+    /// Troca entre a janela completa e a miniatura.
+    fn mini(&self, on: bool) {
+        if self.window.get_mini() == on {
+            return;
+        }
+        let window = self.window.window();
+        if on {
+            self.close_suggestions();
+            self.window.set_queue_open(false);
+            self.save_window();
+            self.window.set_mini(true);
+            // Também aplica já a falta de moldura e os limites de tamanho.
+            window.set_maximized(false);
+            let saved = self.state.lock().unwrap().mini().2;
+            crate::window::shrink(window, saved);
+        } else {
+            self.save_window();
+            self.window.set_mini(false);
+            window.set_maximized(false);
+            let saved = self.state.lock().unwrap().frame();
+            crate::window::grow(window, saved);
+        }
+        let mut state = self.state.lock().unwrap();
+        let (_, top, place) = state.mini();
+        if let Err(e) = state.set_mini(on, top, place) {
+            eprintln!("Falha ao guardar a miniatura: {e}");
+        }
+    }
+    /// Guarda o lugar da janela. Cada modo tem o seu.
+    fn save_window(&self) {
+        let Some((area, maximized)) = crate::window::area(self.window.window()) else {
+            return;
+        };
+        let mut state = self.state.lock().unwrap();
+        let result = if self.window.get_mini() {
+            state.set_mini(true, self.window.get_on_top(), Some((area[0], area[1])))
+        } else if maximized {
+            // Ao deixar de ser maximizada, a janela volta ao tamanho de antes.
+            let before = state.frame().map_or(area, |(area, _)| area);
+            state.set_frame(before, true)
+        } else {
+            state.set_frame(area, false)
+        };
+        if let Err(e) = result {
+            eprintln!("Falha ao guardar o lugar da janela: {e}");
         }
     }
 
@@ -1083,7 +1137,56 @@ impl App {
             app.window
                 .set_warning("Conexão pendente: as músicas ainda não tocam.".into());
         });
-        on!(on_disconnect, |_app| drop(slint::quit_event_loop()));
+        on!(on_set_mini_mode, |app, on| app.mini(on));
+        on!(on_toggle_on_top, |app| {
+            app.window.set_on_top(!app.window.get_on_top());
+            app.save_window();
+        });
+        on!(on_disconnect, |app| {
+            app.save_window();
+            drop(slint::quit_event_loop());
+        });
+        let weak = Rc::downgrade(self);
+        self.window.window().on_close_requested(move || {
+            if let Some(app) = weak.upgrade() {
+                app.save_window();
+            }
+            slint::CloseRequestResponse::HideWindow
+        });
+        let weak = Rc::downgrade(self);
+        crate::window::on_change(self.window.window(), move || {
+            if let Some(app) = weak.upgrade() {
+                app.settling.start(
+                    slint::TimerMode::SingleShot,
+                    Duration::from_millis(500),
+                    || {
+                        if let Some(app) = APP.with_borrow(Clone::clone) {
+                            app.save_window();
+                        }
+                    },
+                );
+            }
+        });
+    }
+}
+
+/// Com a janela aberta, confere se o lugar guardado ainda está em um monitor.
+fn restore_window() {
+    let Some(app) = APP.with_borrow(Clone::clone) else {
+        return;
+    };
+    let window = app.window.window();
+    if !crate::window::opened(window) {
+        return slint::Timer::single_shot(Duration::from_millis(20), restore_window);
+    }
+    let (place, frame) = {
+        let state = app.state.lock().unwrap();
+        (state.mini().2, state.frame())
+    };
+    if app.window.get_mini() {
+        crate::window::shrink(window, place);
+    } else if let Some(frame) = frame {
+        crate::window::rescue(window, frame);
     }
 }
 
@@ -1136,6 +1239,7 @@ pub fn run() -> Result<()> {
         run: Cell::default(),
         started: Cell::default(),
         connected: Cell::default(),
+        settling: slint::Timer::default(),
         #[cfg(windows)]
         updates: slint::Timer::default(),
         #[cfg(windows)]
@@ -1155,6 +1259,16 @@ pub fn run() -> Result<()> {
     ));
     app.connect();
     APP.set(Some(app.clone()));
+    let (mini, on_top, place) = app.state.lock().unwrap().mini();
+    let frame = app.state.lock().unwrap().frame();
+    app.window.set_on_top(on_top);
+    // A primeira conexão precisa da janela completa.
+    if mini && setup::pending() == Step::Done {
+        app.window.set_mini(true);
+        crate::window::shrink(app.window.window(), place);
+    } else if frame.is_some() {
+        crate::window::grow(app.window.window(), frame);
+    }
     app.window.set_device(NAME.into());
     app.window.set_version(env!("CARGO_PKG_VERSION").into());
     #[cfg(windows)]
@@ -1182,6 +1296,7 @@ pub fn run() -> Result<()> {
                 rows.size.set(size);
             }
             crate::window::remember(app.window.window());
+            restore_window();
             #[cfg(windows)]
             app.listen_media();
             // A abertura fica visível para dar tempo de ler a versão. A biblioteca carrega por trás.

@@ -158,6 +158,47 @@ impl State {
         self.save(data)
     }
 
+    /// Última miniatura: se estava aberta, se fica por cima das janelas e o lugar na tela.
+    #[allow(dead_code)]
+    pub(crate) fn mini(&self) -> (bool, bool, Option<(i32, i32)>) {
+        let mini = &self.data["mini"];
+        let place = |key: &str| i32::try_from(mini[key].as_i64()?).ok();
+        (
+            mini["on"] == true,
+            mini["top"] != false,
+            place("x").zip(place("y")),
+        )
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn set_mini(
+        &mut self,
+        on: bool,
+        top: bool,
+        place: Option<(i32, i32)>,
+    ) -> Result<()> {
+        let (x, y) = place.unzip();
+        let mut data = self.data.clone();
+        data["mini"] = json!({"on":on,"top":top,"x":x,"y":y});
+        self.save(data)
+    }
+
+    /// Janela completa: lugar, tamanho e se estava maximizada.
+    #[allow(dead_code)]
+    pub(crate) fn frame(&self) -> Option<([i32; 4], bool)> {
+        let frame = &self.data["window"];
+        let number = |key: &str| i32::try_from(frame[key].as_i64()?).ok();
+        let bounds = [number("x")?, number("y")?, number("w")?, number("h")?];
+        (bounds[2] > 0 && bounds[3] > 0).then_some((bounds, frame["max"] == true))
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn set_frame(&mut self, [x, y, w, h]: [i32; 4], maximized: bool) -> Result<()> {
+        let mut data = self.data.clone();
+        data["window"] = json!({"x":x,"y":y,"w":w,"h":h,"max":maximized});
+        self.save(data)
+    }
+
     // A troca de nome evita um arquivo pela metade se o programa for interrompido.
     fn save(&mut self, data: Value) -> Result<()> {
         if data == self.data {
@@ -244,6 +285,27 @@ fn last_list_played() {
     assert_eq!(state.last(), Some((list.as_str(), Some("Treino"))));
     state.played("liked", "Músicas curtidas").unwrap();
     assert_eq!(state.last(), Some(("liked", Some("Músicas curtidas"))));
+}
+
+#[test]
+fn full_window() {
+    let mut state = State::open(None);
+    assert_eq!(state.frame(), None);
+    state.set_frame([-300, 40, 900, 600], true).unwrap();
+    assert_eq!(state.frame(), Some(([-300, 40, 900, 600], true)));
+    state.set_frame([0, 0, 0, 600], false).unwrap();
+    assert_eq!(state.frame(), None);
+}
+
+#[test]
+fn mini_player() {
+    let mut state = State::open(None);
+    assert_eq!(state.mini(), (false, true, None));
+    // Um monitor à esquerda do principal tem coordenadas negativas.
+    state.set_mini(true, false, Some((-300, 40))).unwrap();
+    assert_eq!(state.mini(), (true, false, Some((-300, 40))));
+    state.data["mini"] = json!({"on":1,"x":1e20,"y":5});
+    assert_eq!(state.mini(), (false, true, None));
 }
 
 #[test]

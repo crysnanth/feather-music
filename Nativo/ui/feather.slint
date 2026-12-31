@@ -132,6 +132,7 @@ component Icone inherits Rectangle {
     in property <bool> on;
     // Sem fundo: ao passar o mouse, só o ícone clareia.
     in property <bool> flat;
+    in property <length> glyph: 20px;
     in property <string> label;
     out property <bool> over: area.has-hover;
     callback clicked();
@@ -143,7 +144,7 @@ component Icone inherits Rectangle {
     border-radius: 8px;
     background: enabled && !flat && area.has-hover ? Cor.realce : transparent;
     opacity: enabled ? 1 : 0.45;
-    Image { source: icon; colorize: on ? Cor.cor : mode || (flat && !area.has-hover) ? Cor.suave : Cor.texto; width: 20px; height: 20px; }
+    Image { source: icon; colorize: on ? Cor.cor : mode || (flat && !area.has-hover) ? Cor.suave : Cor.texto; width: root.glyph; height: self.width; }
     if mode && on: Rectangle { y: parent.height - 5px; width: 4px; height: 4px; border-radius: 2px; background: Cor.cor; }
     area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -230,6 +231,11 @@ component Conexao inherits Rectangle {
 component Barra inherits Rectangle {
     in property <float> value;
     in property <bool> enabled;
+    in property <length> line: 6px;
+    in property <length> knob: 16px;
+    // Linha discreta: a bolinha só aparece ao passar o mouse.
+    in property <bool> quiet;
+    in property <bool> awake: true;
     out property <bool> dragging: area.pressed;
     property <float> held;
     out property <float> shown: dragging ? held : value;
@@ -237,11 +243,11 @@ component Barra inherits Rectangle {
     callback released(float);
     height: 20px;
     opacity: enabled ? 1 : 0.45;
-    Rectangle { x: 0; width: 100%; height: 6px; border-radius: 3px; background: #3b3b3b; border-width: 1px; border-color: #858585; }
-    Rectangle { x: 0; width: 8px + (parent.width - 16px) * root.shown; height: 6px; border-radius: 3px; background: Cor.cor; }
-    Rectangle { x: (parent.width - 16px) * root.shown; width: 16px; height: 16px; border-radius: 8px; background: enabled && area.has-hover ? #c4f7e0 : Cor.cor; }
+    Rectangle { x: 0; width: 100%; height: root.line; border-radius: self.height / 2; background: root.quiet ? #35494d : #3b3b3b; border-width: root.quiet ? 0px : 1px; border-color: #858585; }
+    Rectangle { x: 0; width: root.knob / 2 + (parent.width - root.knob) * root.shown; height: root.line; border-radius: self.height / 2; background: Cor.cor; }
+    Rectangle { visible: root.awake; x: (parent.width - root.knob) * root.shown; width: root.knob; height: self.width; border-radius: self.width / 2; background: enabled && area.has-hover ? #c4f7e0 : Cor.cor; }
     function place(x: length) {
-        root.held = clamp((x - 8px) / (root.width - 16px), 0, 1);
+        root.held = clamp((x - root.knob / 2) / (root.width - root.knob), 0, 1);
         root.moved(root.held);
     }
     area := TouchArea {
@@ -255,16 +261,160 @@ component Barra inherits Rectangle {
     }
 }
 
+component Tocar inherits Rectangle {
+    in property <bool> enabled;
+    in property <bool> playing;
+    callback clicked();
+    width: 38px;
+    height: 38px;
+    border-radius: 19px;
+    background: enabled && area.has-hover ? #c4f7e0 : Cor.cor;
+    opacity: enabled ? 1 : 0.45;
+    Image { width: 20px; height: 20px; colorize: #12191b; source: root.playing ? @image-url("pause.svg") : @image-url("play.svg"); }
+    area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// O player em miniatura, que ocupa a janela inteira.
+component Miniatura inherits Rectangle {
+    in property <bool> ready;
+    in property <string> version;
+    in property <Item> now;
+    in property <string> artists;
+    // Aviso que toma o lugar do artista.
+    in property <string> problem;
+    in property <bool> can-toggle;
+    in property <bool> live;
+    in property <bool> playing;
+    in property <bool> on-top;
+    in property <float> progress;
+    in property <string> total;
+    in property <float> volume;
+    in property <bool> volume-ready;
+    out property <float> seeking: line.shown;
+    in property <string> elapsed;
+    callback toggle();
+    callback previous();
+    callback next();
+    callback seek(float);
+    callback set-volume(float);
+    callback pin();
+    callback expand();
+    callback close();
+
+    property <bool> over: surface.has-hover || line.dragging || volume-line.dragging;
+    property <bool> volume-wanted: volume-ready && (volume-area.has-hover || volume-line.dragging);
+    // Separada de `volume-wanted` porque a área do volume cresce quando ele abre.
+    property <bool> volume-open;
+    changed volume-wanted => { self.volume-open = self.volume-wanted; }
+    // Com o mouse em um botão do canto, diz o que ele faz.
+    property <string> hint: pin-button.over ? pin-button.label : expand-button.over ? expand-button.label : close-button.over ? close-button.label : "";
+
+    background: Cor.painel;
+    border-width: 1px;
+    border-color: Cor.linha;
+    border-radius: 8px;
+
+    // Recebe o mouse em toda a miniatura, mesmo sobre os botões, que ficam dentro dela.
+    surface := TouchArea {
+        WindowMoveArea { }
+        if !root.ready: VerticalLayout {
+            alignment: center;
+            Text { text: "Abrindo seu player"; color: Cor.texto; font-weight: 700; horizontal-alignment: center; }
+            Text { text: "Versão " + root.version; color: Cor.cor; font-size: 13px; horizontal-alignment: center; }
+        }
+        Rectangle {
+            visible: root.ready;
+            Capa { x: 12px; y: 15px; size: 56px; cover: root.now.cover; covered: root.now.covered; }
+            VerticalLayout {
+                visible: !root.volume-open;
+                x: 80px;
+                y: 24px;
+                width: 170px;
+                height: 38px;
+                alignment: center;
+                Text { text: root.now.name; color: Cor.texto; font-size: 14.5px; font-weight: 700; overflow: elide; }
+                Text {
+                    text: root.hint != "" ? root.hint : root.problem != "" ? root.problem : root.over && root.live ? root.elapsed + " / " + root.total : root.artists;
+                    color: root.hint == "" && root.problem != "" ? Cor.aviso : Cor.suave;
+                    font-size: 13px;
+                    overflow: elide;
+                }
+            }
+            volume-area := TouchArea {
+                x: root.volume-open ? 80px : 254px;
+                y: 24px;
+                width: 286px - self.x;
+                height: 38px;
+                volume-line := Barra {
+                    visible: root.volume-open;
+                    x: parent.width - 180px;
+                    width: 100px;
+                    enabled: root.volume-ready;
+                    value: root.volume;
+                    released(v) => { root.set-volume(v); }
+                }
+                if root.volume-open: Text { x: parent.width - 72px; width: 38px; text: round(volume-line.shown * 100) + "%"; color: Cor.suave; font-size: 13px; vertical-alignment: center; }
+                Rectangle {
+                    x: parent.width - 32px;
+                    width: 32px;
+                    height: 34px;
+                    border-radius: 8px;
+                    background: root.volume-open ? Cor.realce : transparent;
+                    opacity: root.volume-ready ? 1 : 0.45;
+                    Image { source: @image-url("volume.svg"); colorize: Cor.texto; width: 20px; height: 20px; }
+                }
+            }
+            Icone { x: 290px; y: 26px; width: 32px; icon: @image-url("back.svg"); label: "Anterior"; enabled: root.live; clicked => { root.previous(); } }
+            Tocar { x: 328px; y: 24px; enabled: root.can-toggle; playing: root.playing; clicked => { root.toggle(); } }
+            Icone { x: 372px; y: 26px; width: 32px; icon: @image-url("forward.svg"); label: "Próxima"; enabled: root.live; clicked => { root.next(); } }
+            line := Barra {
+                x: 12px;
+                y: 74px;
+                width: parent.width - 24px;
+                height: 16px;
+                line: root.over && root.live ? 5px : 3px;
+                knob: 12px;
+                quiet: true;
+                awake: root.over && root.live;
+                enabled: root.live;
+                value: root.progress;
+                released(v) => { root.seek(v); }
+            }
+        }
+        Rectangle {
+            visible: root.over;
+            x: parent.width - 84px;
+            y: 3px;
+            width: 78px;
+            height: 20px;
+            pin-button := Icone { x: 0px; width: 26px; height: 20px; glyph: 14px; icon: @image-url("pin.svg"); on: root.on-top; flat: true; label: root.on-top ? "Não ficar por cima" : "Ficar por cima"; clicked => { root.pin(); } }
+            expand-button := Icone { x: 26px; width: 26px; height: 20px; glyph: 14px; icon: @image-url("expand.svg"); flat: true; label: "Janela completa"; clicked => { root.expand(); } }
+            close-button := Icone { x: 52px; width: 26px; height: 20px; glyph: 15px; icon: @image-url("clear.svg"); flat: true; label: "Fechar o Feather"; clicked => { root.close(); } }
+        }
+    }
+}
+
 export component FeatherWindow inherits Window {
     title: "Feather Music";
     icon: @image-url("../../Feather/feather.svg");
     preferred-width: 1200px;
     preferred-height: 760px;
-    min-width: 720px;
+    min-width: root.mini ? 420px : 720px;
+    max-width: root.mini ? 420px : 100000px;
     // Cabe a lista de sugestões inteira entre a busca e o player.
-    min-height: 500px;
+    min-height: root.mini ? 90px : 500px;
+    max-height: root.mini ? 90px : 100000px;
+    no-frame: root.mini;
+    always-on-top: root.mini && root.on-top;
     background: Cor.fundo;
     default-font-size: 15px;
+
+    // Só o player, em uma janela pequena e sem moldura.
+    in property <bool> mini;
+    in property <bool> on-top: true;
+    in property <string> artists;
+    callback set-mini-mode(bool);
+    callback toggle-on-top();
 
     in property <bool> ready;
     in property <string> intro: "Conectando ao Spotify…";
@@ -330,7 +480,7 @@ export component FeatherWindow inherits Window {
     function refilter() { lists.content-y = 0px; root.filter-lists(); }
     public function scroll-top() { list.content-y = 0px; }
 
-    if !root.ready: VerticalLayout {
+    if !root.ready && !root.mini: VerticalLayout {
         alignment: center;
         spacing: 8px;
         Text { text: "FEATHER MUSIC"; color: Cor.suave; font-size: 13px; horizontal-alignment: center; }
@@ -340,7 +490,10 @@ export component FeatherWindow inherits Window {
     }
 
     VerticalLayout {
-        visible: root.ready;
+        visible: root.ready && !root.mini;
+        // Escondida, a tela completa mantém um tamanho em que cabe.
+        width: root.mini ? 1200px : root.width;
+        height: root.mini ? 760px : root.height;
         HorizontalLayout {
             vertical-stretch: 1;
             Rectangle {
@@ -546,15 +699,7 @@ export component FeatherWindow inherits Window {
                             spacing: 5px;
                             VerticalLayout { alignment: center; Icone { icon: @image-url("shuffle.svg"); mode: true; on: root.shuffle; enabled: root.live; clicked => { root.toggle-shuffle(); } } }
                             VerticalLayout { alignment: center; Icone { icon: @image-url("back.svg"); enabled: root.live; clicked => { root.previous(); } } }
-                            Rectangle {
-                                width: 38px;
-                                height: 38px;
-                                border-radius: 19px;
-                                background: root.can-toggle && big.has-hover ? #c4f7e0 : Cor.cor;
-                                opacity: root.can-toggle ? 1 : 0.45;
-                                Image { width: 20px; height: 20px; colorize: #12191b; source: root.playing ? @image-url("pause.svg") : @image-url("play.svg"); }
-                                big := TouchArea { enabled: root.can-toggle; mouse-cursor: pointer; clicked => { root.toggle(); } }
-                            }
+                            Tocar { enabled: root.can-toggle; playing: root.playing; clicked => { root.toggle(); } }
                             VerticalLayout { alignment: center; Icone { icon: @image-url("forward.svg"); enabled: root.live; clicked => { root.next(); } } }
                             VerticalLayout { alignment: center; Icone { icon: root.repeat == 2 ? @image-url("repeat1.svg") : @image-url("repeat.svg"); mode: true; on: root.repeat > 0; enabled: root.live; clicked => { root.cycle-repeat(); } } }
                         }
@@ -576,9 +721,10 @@ export component FeatherWindow inherits Window {
                         if root.upcoming.length > 0: VerticalLayout { alignment: center; Icone { icon: @image-url("queue.svg"); on: root.queue-open; clicked => { root.queue-open = !root.queue-open; } } }
                         VerticalLayout {
                             alignment: center;
-                            volbar := Barra { width: root.width < 760px ? 84px : 110px; enabled: root.volume-ready; value: root.volume; released(v) => { root.set-volume(v); } }
+                            volbar := Barra { width: root.width < 920px ? 84px : 110px; enabled: root.volume-ready; value: root.volume; released(v) => { root.set-volume(v); } }
                         }
-                        Text { width: 38px; text: round(volbar.shown * 100) + "%"; color: Cor.suave; font-size: 13px; vertical-alignment: center; }
+                        if root.width >= 830px: Text { width: 38px; text: round(volbar.shown * 100) + "%"; color: Cor.suave; font-size: 13px; vertical-alignment: center; }
+                        VerticalLayout { alignment: center; Icone { icon: @image-url("mini.svg"); label: "Miniatura"; clicked => { root.set-mini-mode(true); } } }
                     }
                 }
                 if root.warning != "": Text { text: root.warning; color: Cor.aviso; horizontal-alignment: center; overflow: elide; }
@@ -626,6 +772,32 @@ export component FeatherWindow inherits Window {
             Text { text: "A seguir"; color: Cor.suave; font-size: 13.6px; font-weight: 700; }
             for song in root.upcoming: Text { text: song; color: Cor.texto; overflow: elide; }
         }
+    }
+    if root.mini: Miniatura {
+        width: 100%;
+        height: 100%;
+        ready: root.ready;
+        version: root.version;
+        now: root.now;
+        artists: root.artists;
+        problem: root.warning != "" ? root.warning : root.live ? "" : root.notice;
+        can-toggle: root.can-toggle;
+        live: root.live && root.duration > 0;
+        playing: root.playing;
+        on-top: root.on-top;
+        progress: root.duration > 0 ? clamp(root.position / root.duration, 0, 1) : 0;
+        elapsed: root.clock(self.seeking * root.duration);
+        total: root.clock(root.duration);
+        volume: root.volume;
+        volume-ready: root.volume-ready;
+        toggle => { root.toggle(); }
+        previous => { root.previous(); }
+        next => { root.next(); }
+        seek(v) => { root.seek(v); }
+        set-volume(v) => { root.set-volume(v); }
+        pin => { root.toggle-on-top(); }
+        expand => { root.set-mini-mode(false); }
+        close => { root.disconnect(); }
     }
     if root.ready && root.setup > 0: Conexao {
         width: 100%;
