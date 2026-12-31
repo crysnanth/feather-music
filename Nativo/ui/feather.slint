@@ -29,7 +29,8 @@ component Capa inherits Rectangle {
     width: size;
     height: size;
     border-radius: 4px;
-    background: covered ? transparent : Cor.realce;
+    // Mais clara que o realce, para a capa vazia aparecer também sobre ele.
+    background: covered ? transparent : #35494d;
     if covered: Image { source: cover; width: 100%; height: 100%; }
     if !covered: Image { source: icon; colorize: Cor.cor; width: size * 0.45; height: self.width; }
 }
@@ -214,7 +215,8 @@ export component FeatherWindow inherits Window {
     preferred-width: 1200px;
     preferred-height: 760px;
     min-width: 720px;
-    min-height: 420px;
+    // Cabe a lista de sugestões inteira entre a busca e o player.
+    min-height: 500px;
     background: Cor.fundo;
     default-font-size: 15px;
 
@@ -243,6 +245,8 @@ export component FeatherWindow inherits Window {
     in-out property <int> highlighted: -1;
     in-out property <bool> queue-open;
     in-out property <string> query <=> input.text;
+
+    property <length> player-height: root.warning != "" ? 100px : 77px;
 
     in property <string> device;
     in property <string> update;
@@ -311,18 +315,31 @@ export component FeatherWindow inherits Window {
                         Text { text: "Playlists"; color: Cor.suave; font-size: 13.6px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
                         Icone { icon: @image-url("reload.svg"); mode: true; width: 34px; clicked => { root.reload-lists(); } }
                     }
-                    ListView {
+                    lists := ListView {
                         vertical-stretch: 1;
-                        for item[i] in root.playlists: Linha {
-                            item: item;
-                            selected: item.active;
-                            clicked => { root.open-playlist(i); }
+                        for item[i] in root.playlists: Rectangle {
+                            height: 53px;
+                            Linha {
+                                x: 0;
+                                // Só abre espaço para a barra de rolagem quando ela existe.
+                                width: parent.width - (root.playlists.length * 53px > lists.visible-height ? 16px : 0px);
+                                item: item;
+                                selected: item.active;
+                                clicked => { root.open-playlist(i); }
+                            }
                         }
                     }
-                    if root.side != "": Text { text: root.side; color: Cor.suave; font-size: 13px; wrap: word-wrap; }
+                    if root.side != "": VerticalLayout {
+                        padding: 8px;
+                        Text { text: root.side; color: Cor.suave; font-size: 13px; wrap: word-wrap; }
+                    }
                     if root.more-lists: Botao { text: "Mais playlists"; clicked => { root.load-more-lists(); } }
                     Rectangle { height: 1px; background: Cor.linha; }
-                    if root.update != "": Text { text: root.update; color: Cor.suave; font-size: 13px; wrap: word-wrap; }
+                    if root.update != "": VerticalLayout {
+                        padding: 8px;
+                        padding-bottom: 0px;
+                        Text { text: root.update; color: Cor.suave; font-size: 13px; wrap: word-wrap; }
+                    }
                     HorizontalLayout {
                         padding-top: 8px;
                         alignment: start;
@@ -339,7 +356,10 @@ export component FeatherWindow inherits Window {
                     alignment: start;
                     spacing: 8px;
                     field := Rectangle {
-                        width: 400px;
+                        // Encolhe em janelas estreitas para o botão Buscar caber.
+                        min-width: 200px;
+                        preferred-width: 400px;
+                        max-width: 400px;
                         height: 38px;
                         border-radius: 19px;
                         background: Cor.painel;
@@ -359,7 +379,7 @@ export component FeatherWindow inherits Window {
                                     selection-background-color: #3f6f66;
                                     vertical-alignment: center;
                                     single-line: true;
-                                    edited => { root.typed(); }
+                                    edited => { root.queue-open = false; root.typed(); }
                                     accepted => {
                                         if (root.highlighted >= 0) { root.choose(root.highlighted); } else { root.search(); }
                                     }
@@ -373,7 +393,10 @@ export component FeatherWindow inherits Window {
                                     }
                                 }
                             }
-                            if input.text != "": Icone { icon: @image-url("clear.svg"); width: 30px; clicked => { input.text = ""; root.close-suggestions(); input.focus(); } }
+                            if input.text != "": VerticalLayout {
+                                alignment: center;
+                                Icone { icon: @image-url("clear.svg"); width: 30px; clicked => { input.text = ""; root.close-suggestions(); input.focus(); } }
+                            }
                         }
                     }
                     Botao { height: 38px; text: "Buscar"; clicked => { root.search(); } }
@@ -385,18 +408,24 @@ export component FeatherWindow inherits Window {
                 Text { height: 26px; text: root.notice; color: Cor.aviso; overflow: elide; vertical-alignment: center; }
                 list := ListView {
                     vertical-stretch: 1;
-                    for item[i] in root.tracks: Linha {
-                        item: item;
-                        selected: item.active;
-                        filled: false;
-                        clicked => { root.play(i); }
+                    for item[i] in root.tracks: Rectangle {
+                        height: 53px;
+                        Linha {
+                            x: 0;
+                            // A barra de rolagem fica por cima da lista: a duração termina antes dela.
+                            width: parent.width - 18px;
+                            item: item;
+                            selected: item.active;
+                            filled: false;
+                            clicked => { root.play(i); }
+                        }
                     }
                 }
             }
         }
         Rectangle { height: 1px; background: Cor.linha; }
         Rectangle {
-            height: root.warning != "" ? 100px : 77px;
+            height: root.player-height;
             background: Cor.painel;
             VerticalLayout {
                 x: 0;
@@ -456,7 +485,7 @@ export component FeatherWindow inherits Window {
                         if root.upcoming.length > 0: VerticalLayout { alignment: center; Icone { icon: @image-url("queue.svg"); on: root.queue-open; clicked => { root.queue-open = !root.queue-open; } } }
                         VerticalLayout {
                             alignment: center;
-                            volbar := Barra { width: 110px; enabled: root.volume-ready; value: root.volume; released(v) => { root.set-volume(v); } }
+                            volbar := Barra { width: root.width < 760px ? 84px : 110px; enabled: root.volume-ready; value: root.volume; released(v) => { root.set-volume(v); } }
                         }
                         Text { width: 38px; text: round(volbar.shown * 100) + "%"; color: Cor.suave; font-size: 13px; vertical-alignment: center; }
                     }
@@ -469,13 +498,13 @@ export component FeatherWindow inherits Window {
     // Um clique fora fecha as sugestões e a fila.
     if root.suggestions.length > 0 || root.queue-open: TouchArea {
         y: 56px;
-        height: root.height - 56px - (root.queue-open ? 78px : 0px);
+        height: root.height - 56px - (root.queue-open ? root.player-height + 1px : 0px);
         clicked => { root.close-suggestions(); root.queue-open = false; }
     }
     if root.suggestions.length > 0: Rectangle {
         x: 279px;
         y: 56px;
-        width: 480px;
+        width: min(480px, root.width - 298px);
         height: root.suggestions.length * 53px + 12px;
         background: Cor.realce;
         border-width: 1px;
@@ -494,17 +523,24 @@ export component FeatherWindow inherits Window {
     }
     if root.queue-open && root.upcoming.length > 0: Rectangle {
         x: root.width - 316px;
-        y: root.height - 90px - self.height;
+        y: root.height - root.player-height - 13px - self.height;
         width: 300px;
-        height: box.preferred-height;
+        height: min(52px + root.upcoming.length * 27px, root.height - root.player-height - 26px);
         background: Cor.realce;
         border-radius: 10px;
         TouchArea { }
-        box := VerticalLayout {
+        VerticalLayout {
             padding: 13px;
+            padding-right: 4px;
             spacing: 8px;
             Text { text: "A seguir"; color: Cor.suave; font-size: 13.6px; font-weight: 700; }
-            for song in root.upcoming: Text { text: song; color: Cor.texto; overflow: elide; }
+            ListView {
+                vertical-stretch: 1;
+                for song in root.upcoming: Rectangle {
+                    height: 27px;
+                    Text { x: 0; width: parent.width - 16px; height: 100%; text: song; color: Cor.texto; overflow: elide; vertical-alignment: center; }
+                }
+            }
         }
     }
     if root.setup > 0: Conexao {
