@@ -27,13 +27,21 @@ component Capa inherits Rectangle {
     in property <bool> covered;
     in property <image> icon: @image-url("note.svg");
     in property <length> size: 40px;
+    // Escurece a capa e mostra o que o clique faz: tocar ou pausar.
+    in property <bool> action;
+    in property <bool> playing;
     width: size;
     height: size;
     border-radius: 4px;
     // Mais clara que o realce, para a capa vazia aparecer também sobre ele.
     background: covered ? transparent : #35494d;
     if covered: Image { source: cover; width: 100%; height: 100%; }
-    if !covered: Image { source: icon; colorize: Cor.cor; width: size * 0.45; height: self.width; }
+    if !covered && !action: Image { source: icon; colorize: Cor.cor; width: size * 0.45; height: self.width; }
+    if action: Rectangle {
+        border-radius: root.border-radius;
+        background: #000000a0;
+        Image { source: root.playing ? @image-url("pause.svg") : @image-url("play.svg"); colorize: Cor.texto; width: root.size * 0.6; height: self.width; }
+    }
 }
 
 component Linha inherits Rectangle {
@@ -45,10 +53,14 @@ component Linha inherits Rectangle {
     in property <color> hover: Cor.realce;
     // Mostra o alfinete nas fixadas e, nas outras, ao passar o mouse.
     in property <bool> pinnable;
-    property <bool> over: area.has-hover || (pinnable && pin-area.has-hover);
+    // Mostra tocar ou pausar na capa ao passar o mouse.
+    in property <bool> plays;
+    in property <bool> playing;
+    property <bool> over: area.has-hover || cover-area.has-hover || (pinnable && pin-area.has-hover);
     property <bool> pin-shown: pinnable && (item.pinned || over);
     callback clicked();
     callback pin();
+    callback toggle();
     height: 53px;
     border-radius: 8px;
     background: (selected && filled) || (over && item.playable) ? hover : transparent;
@@ -59,7 +71,7 @@ component Linha inherits Rectangle {
         opacity: item.playable ? 1 : 0.45;
         VerticalLayout {
             alignment: center;
-            Capa { cover: item.cover; covered: item.covered; icon: root.icon; }
+            Capa { cover: item.cover; covered: item.covered; icon: root.icon; action: root.plays && root.over && item.playable; playing: root.playing; }
         }
         VerticalLayout {
             alignment: center;
@@ -73,6 +85,14 @@ component Linha inherits Rectangle {
         enabled: item.playable;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+    // Na música atual, a capa pausa e continua. O resto da linha a toca do início.
+    cover-area := TouchArea {
+        x: 0;
+        width: 53px;
+        enabled: root.plays && item.playable && item.active;
+        mouse-cursor: pointer;
+        clicked => { root.toggle(); }
     }
     pin-area := TouchArea {
         x: parent.width - self.width;
@@ -311,6 +331,7 @@ export component FeatherWindow inherits Window {
         Text { text: "FEATHER MUSIC"; color: Cor.suave; font-size: 13px; horizontal-alignment: center; }
         Text { text: "Abrindo seu player"; color: Cor.texto; font-size: 30px; font-weight: 700; horizontal-alignment: center; }
         Text { text: root.intro; color: Cor.texto; horizontal-alignment: center; wrap: word-wrap; }
+        Text { text: "Versão " + root.version; color: Cor.cor; horizontal-alignment: center; }
     }
 
     VerticalLayout {
@@ -481,7 +502,10 @@ export component FeatherWindow inherits Window {
                             item: item;
                             selected: item.active;
                             filled: false;
+                            plays: true;
+                            playing: item.active && root.playing;
                             clicked => { root.play(i); }
+                            toggle => { root.toggle(); }
                         }
                     }
                 }
@@ -600,7 +624,7 @@ export component FeatherWindow inherits Window {
             for song in root.upcoming: Text { text: song; color: Cor.texto; overflow: elide; }
         }
     }
-    if root.setup > 0: Conexao {
+    if root.ready && root.setup > 0: Conexao {
         width: 100%;
         height: 100%;
         step: root.setup;
