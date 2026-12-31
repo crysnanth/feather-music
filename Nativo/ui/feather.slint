@@ -91,13 +91,15 @@ component Icone inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> mode;
     in property <bool> on;
+    // Sem fundo: ao passar o mouse, só o ícone clareia.
+    in property <bool> flat;
     callback clicked();
     width: 42px;
     height: 34px;
     border-radius: 8px;
-    background: enabled && area.has-hover ? Cor.realce : transparent;
+    background: enabled && !flat && area.has-hover ? Cor.realce : transparent;
     opacity: enabled ? 1 : 0.45;
-    Image { source: icon; colorize: on ? Cor.cor : mode ? Cor.suave : Cor.texto; width: 20px; height: 20px; }
+    Image { source: icon; colorize: on ? Cor.cor : mode || (flat && !area.has-hover) ? Cor.suave : Cor.texto; width: 20px; height: 20px; }
     if mode && on: Rectangle { y: parent.height - 5px; width: 4px; height: 4px; border-radius: 2px; background: Cor.cor; }
     area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -395,7 +397,7 @@ export component FeatherWindow inherits Window {
                             }
                             if input.text != "": VerticalLayout {
                                 alignment: center;
-                                Icone { icon: @image-url("clear.svg"); width: 30px; clicked => { input.text = ""; root.close-suggestions(); input.focus(); } }
+                                Icone { icon: @image-url("clear.svg"); flat: true; width: 30px; clicked => { input.text = ""; root.close-suggestions(); input.focus(); } }
                             }
                         }
                     }
