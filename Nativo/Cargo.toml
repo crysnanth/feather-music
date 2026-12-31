@@ -1,6 +1,6 @@
 [package]
 name = "feather-nativo"
-version = "0.22.0"
+version = "0.23.0"
 edition = "2024"
 publish = false
 
@@ -14,7 +14,7 @@ getrandom = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 serde_json = "1"
 sha2 = "0.10"
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "raw-window-handle-06"] }
+slint = { version = "~1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "raw-window-handle-06", "unstable-winit-030"] }
 tiny_http = "0.12"
 ureq = { version = "3", features = ["json"] }
 url = "2"

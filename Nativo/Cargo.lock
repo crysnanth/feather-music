@@ -1200,7 +1200,7 @@ dependencies = [
 
 [[package]]
 name = "feather-nativo"
-version = "0.22.0"
+version = "0.23.0"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -4289,6 +4289,7 @@ dependencies = [
  "const-field-offset",
  "i-slint-backend-linuxkms",
  "i-slint-backend-selector",
+ "i-slint-backend-winit",
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",
