@@ -14,6 +14,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+/// Quanto tempo a tela de abertura fica visível.
+const OPENING: Duration = Duration::from_secs(3);
 // Sem volume guardado, começa baixo.
 const FIRST_VOLUME: u64 = 20;
 // Músicas mostradas em "A seguir". A reprodução segue pela fila inteira.
@@ -1162,7 +1164,12 @@ pub fn run() -> Result<()> {
             crate::window::remember(app.window.window());
             #[cfg(windows)]
             app.listen_media();
-            app.window.set_ready(true);
+            // A abertura fica visível para dar tempo de ler a versão. A biblioteca carrega por trás.
+            slint::Timer::single_shot(OPENING, || {
+                if let Some(app) = APP.with_borrow(Clone::clone) {
+                    app.window.set_ready(true);
+                }
+            });
             app.refresh();
             app.launch();
         }
