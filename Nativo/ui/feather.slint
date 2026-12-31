@@ -525,22 +525,15 @@ export component FeatherWindow inherits Window {
         x: root.width - 316px;
         y: root.height - root.player-height - 13px - self.height;
         width: 300px;
-        height: min(52px + root.upcoming.length * 27px, root.height - root.player-height - 26px);
+        height: box.preferred-height;
         background: Cor.realce;
         border-radius: 10px;
         TouchArea { }
-        VerticalLayout {
+        box := VerticalLayout {
             padding: 13px;
-            padding-right: 4px;
             spacing: 8px;
             Text { text: "A seguir"; color: Cor.suave; font-size: 13.6px; font-weight: 700; }
-            ListView {
-                vertical-stretch: 1;
-                for song in root.upcoming: Rectangle {
-                    height: 27px;
-                    Text { x: 0; width: parent.width - 16px; height: 100%; text: song; color: Cor.texto; overflow: elide; vertical-alignment: center; }
-                }
-            }
+            for song in root.upcoming: Text { text: song; color: Cor.texto; overflow: elide; }
         }
     }
     if root.setup > 0: Conexao {

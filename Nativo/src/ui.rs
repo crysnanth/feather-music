@@ -15,6 +15,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 // Sem volume guardado, começa baixo.
 const FIRST_VOLUME: u64 = 20;
+// Músicas mostradas em "A seguir". A reprodução segue pela fila inteira.
+const NEXT_SHOWN: usize = 3;
 
 thread_local!(static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) });
 
@@ -687,6 +689,7 @@ impl App {
                     .as_array()
                     .into_iter()
                     .flatten()
+                    .take(NEXT_SHOWN)
                     .map(|entry| {
                         let song = track(&entry["item"]);
                         let name = song["name"].as_str().unwrap_or_default();
