@@ -192,7 +192,7 @@ pub(crate) fn connect(agent: &ureq::Agent, online: bool) -> Result<()> {
                             return Err("play".into());
                         }
                         if let Some(body) = body
-                            && let Err(e) = state.lock().unwrap().queue(&body)
+                            && let Err(e) = state.lock().unwrap().queue(&body, None)
                         {
                             eprintln!("Falha ao guardar a fila: {e}");
                         }

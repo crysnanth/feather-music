@@ -30,7 +30,7 @@ impl State {
     }
 
     // Um arquivo ausente ou danificado equivale à primeira abertura.
-    fn open(path: Option<PathBuf>) -> Self {
+    pub(crate) fn open(path: Option<PathBuf>) -> Self {
         let data = path
             .as_ref()
             .and_then(|path| std::fs::read(path).ok())
@@ -65,8 +65,12 @@ impl State {
     }
 
     /// Guarda a fila enviada ao Spotify, para a música voltar com as seguintes.
-    pub(crate) fn queue(&mut self, command: &Value) -> Result<()> {
+    /// `origin` é a lista de onde ela saiu. Retomar a mesma fila mantém a origem.
+    pub(crate) fn queue(&mut self, command: &Value, origin: Option<&str>) -> Result<()> {
         let mut data = self.data.clone();
+        if origin.is_some() || data["queue"] != command["uris"] {
+            data["origin"] = origin.into();
+        }
         data["queue"] = command["uris"].clone();
         self.save(data)
     }
@@ -89,6 +93,50 @@ impl State {
             }
             None => json!({"uris":[uri],"position_ms":position}),
         })
+    }
+
+    /// Conta uma música ouvida para a playlist de onde a fila saiu.
+    #[allow(dead_code)]
+    pub(crate) fn listened(&mut self, id: &str) -> Result<()> {
+        let uri = format!("spotify:track:{id}");
+        let queue = self.data["queue"].as_array();
+        // Uma música iniciada em outro aparelho não veio desta fila.
+        let known = queue.is_some_and(|queue| queue.iter().any(|item| *item == uri));
+        let Some(origin) = self.data["origin"].as_str().filter(|id| known && is_id(id)) else {
+            return Ok(());
+        };
+        let mut data = self.data.clone();
+        if !data["plays"].is_object() {
+            data["plays"] = json!({});
+        }
+        data["plays"][origin] = (self.plays(origin) + 1).into();
+        self.save(data)
+    }
+
+    /// Músicas ouvidas no Feather a partir desta playlist.
+    #[allow(dead_code)]
+    pub(crate) fn plays(&self, list: &str) -> u64 {
+        self.data["plays"][list].as_u64().unwrap_or(0)
+    }
+
+    /// Lugar da playlist entre as fixadas, na ordem em que foram fixadas.
+    #[allow(dead_code)]
+    pub(crate) fn pinned(&self, list: &str) -> Option<usize> {
+        let pins = self.data["pins"].as_array()?;
+        pins.iter().position(|id| id == list)
+    }
+
+    /// Fixa a playlist ou, se já estiver fixada, solta.
+    #[allow(dead_code)]
+    pub(crate) fn pin(&mut self, list: &str) -> Result<()> {
+        let mut data = self.data.clone();
+        let mut pins = data["pins"].as_array().cloned().unwrap_or_default();
+        match self.pinned(list) {
+            Some(index) => drop(pins.remove(index)),
+            None => pins.push(list.into()),
+        }
+        data["pins"] = pins.into();
+        self.save(data)
     }
 
     // A troca de nome evita um arquivo pela metade se o programa for interrompido.
@@ -130,7 +178,7 @@ fn state_survives_reopening() {
         r#"{"position":null,"track":null,"volume":null}"#
     );
     let uris = [&a, &b].map(|id| format!("spotify:track:{id}"));
-    state.queue(&json!({"uris":uris})).unwrap();
+    state.queue(&json!({"uris":uris}), None).unwrap();
     state
         .update(&json!({"volume":35,"track":{"id":b,"name":"Teste"},"position":65000}).to_string())
         .unwrap();
@@ -161,4 +209,31 @@ fn state_survives_reopening() {
     std::fs::write(&path, "{\"volume\":").unwrap();
     assert!(State::open(Some(path)).resume().is_err());
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn playlists_by_use() {
+    let (list, song, other) = ("l".repeat(22), "a".repeat(22), "b".repeat(22));
+    let mut state = State::open(None);
+    let queue = json!({"uris":[format!("spotify:track:{song}")]});
+    state.queue(&queue, Some(&list)).unwrap();
+    state.listened(&song).unwrap();
+    state.listened(&other).unwrap();
+    assert_eq!(state.plays(&list), 1);
+    // Retomar a mesma fila mantém a origem. Outra fila sem origem a apaga.
+    state.queue(&queue, None).unwrap();
+    state.listened(&song).unwrap();
+    assert_eq!(state.plays(&list), 2);
+    let single = json!({"uris":[format!("spotify:track:{other}")]});
+    state.queue(&single, None).unwrap();
+    state.listened(&other).unwrap();
+    state.queue(&single, Some("liked")).unwrap();
+    state.listened(&other).unwrap();
+    assert_eq!(state.plays(&list), 2);
+
+    state.pin(&list).unwrap();
+    state.pin(&other).unwrap();
+    assert_eq!((state.pinned(&list), state.pinned(&other)), (Some(0), Some(1)));
+    state.pin(&list).unwrap();
+    assert_eq!((state.pinned(&list), state.pinned(&other)), (None, Some(0)));
 }
