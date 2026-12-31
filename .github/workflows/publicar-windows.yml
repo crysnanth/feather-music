@@ -93,11 +93,12 @@ jobs:
         with:
           name: testes
           path: testes
+      # O PowerShell só espera um programa sem console, e lê o código de saída dele, se houver um pipe.
       # Baixa o Soloist do Spotify e confere a assinatura digital, o que só o Windows faz.
-      - run: './testes/testes.exe setup:: --include-ignored --nocapture'
+      - run: './testes/testes.exe setup:: --include-ignored --nocapture | Out-Default'
         shell: pwsh
       # Troca entre a janela completa e a miniatura em uma janela de verdade.
-      - run: './testes/testes.exe window:: --include-ignored --nocapture'
+      - run: './testes/testes.exe window:: --include-ignored --nocapture | Out-Default'
         shell: pwsh
       - run: ./testar-instaladores.ps1 instaladores
         shell: pwsh
