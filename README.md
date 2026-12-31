@@ -4,12 +4,12 @@ Escolha o player de acordo com a origem das músicas. Os dois projetos são comp
 
 | Edição | Para ouvir | Requisitos de uso | Executável no Windows |
 | --- | --- | --- | --- |
-| [Feather Music](Feather/) | Spotify, incluindo busca, playlists e curtidas | Spotify Premium, conta autorizada, internet e WebView2 atualizado (Windows) ou Brave (Debian) | `feather.exe` |
+| Feather Music ([Windows](Nativo/README.md) e [Debian](Feather/)) | Spotify, incluindo busca, playlists e curtidas | Spotify Premium, conta autorizada, internet e Spotify Soloist (Windows) ou Brave (Debian) | `feather-nativo.exe` |
 | [Feather Standalone](Standalone/README.md) | Arquivos locais MP3, FLAC, Ogg Vorbis e WAV | Arquivos de áudio e uma saída de som. Funciona offline, sem conta e sem navegador | `feather-standalone.exe` |
 
 ## Feather Music para Spotify
 
-O aplicativo usa o Web Playback SDK oficial em uma janela dedicada. No Windows, a janela é do próprio Feather e usa o Microsoft WebView2. No Debian, o atalho usa Brave. Consulte os pacotes disponíveis em [Releases](https://github.com/crysnanth/feather-music/releases).
+No Windows, a tela é nativa e as músicas tocam pelo [Spotify Soloist](https://developer.spotify.com/documentation/soloist), o player oficial sem tela, sem navegador embutido. No Debian, o aplicativo usa o Web Playback SDK oficial em uma janela do Brave. Consulte os pacotes disponíveis em [Releases](https://github.com/crysnanth/feather-music/releases).
 
 1. Abra o Feather e autorize sua conta no site do Spotify. Você pode salvar o login no cofre do sistema.
 2. As playlists aparecem à esquerda e as músicas no centro, sem precisar clicar em nada. Escolha outra playlist, abra **Músicas curtidas** ou busque uma música. O Spotify pode solicitar permissões separadas de leitura e controle.
@@ -29,10 +29,11 @@ Use Rust estável com suporte à edição 2024 e Cargo. A partir da raiz do repo
 
 ```sh
 cargo build --release --locked --manifest-path Feather/Cargo.toml
+cargo build --release --locked --manifest-path Nativo/Cargo.toml
 cargo build --release --locked --manifest-path Standalone/Cargo.toml
 ```
 
-Cada executável fica em `target/release/` dentro da pasta do respectivo projeto. No Windows com MinGW-w64, os dois builds usam `x86_64-w64-mingw32-windres` para incorporar o ícone.
+Cada executável fica em `target/release/` dentro da pasta do respectivo projeto. No Windows com MinGW-w64, os builds usam `x86_64-w64-mingw32-windres` para incorporar o ícone.
 
 ### Instaladores do Windows
 
@@ -49,7 +50,7 @@ Os arquivos `Instalar-Feather-Music-<versão>.exe` e `Instalar-Feather-Standalon
 
 ### Publicar uma versão
 
-Aumente `version` em `Feather/Cargo.toml` e atualize o `Cargo.lock`. Quando a mudança chega ao `main`, o GitHub Actions gera os dois instaladores, abre cada programa em um Windows de verdade e, se nenhum fechar sozinho, publica o release `windows-<versão>` com o texto de `texto-do-release.md`. O Feather Music instalado confere o SHA-256 informado pelo GitHub e se atualiza ao fechar. O Standalone não se atualiza sozinho.
+Aumente `version` em `Nativo/Cargo.toml` e atualize o `Cargo.lock`. Quando a mudança chega ao `main`, o GitHub Actions gera os dois instaladores, abre cada programa em um Windows de verdade e, se nenhum fechar sozinho, publica o release `windows-<versão>` com o texto de `texto-do-release.md`. O Feather Music instalado confere o SHA-256 informado pelo GitHub e se atualiza ao fechar. O Standalone não se atualiza sozinho.
 
 ## Desenvolvimento do cliente Spotify
 
@@ -65,14 +66,7 @@ cargo build --release --locked
 
 No Debian, execute `./target/release/feather --desktop` ou gere o pacote com `./gerar-deb.sh`. O atalho portátil original contém caminhos locais. O gerador do pacote substitui esses caminhos pelos de instalação.
 
-Para compilar para Windows pelo Linux, instale o compilador e o windres do MinGW-w64 x64 e execute na pasta Feather:
-
-```sh
-rustup target add x86_64-pc-windows-gnu
-cargo build --release --locked --target x86_64-pc-windows-gnu
-```
-
-O executável do Feather precisa de `WebView2Loader.dll` na mesma pasta. A compilação gera essa biblioteca em `target/x86_64-pc-windows-gnu/release/build/webview2-com-sys/*/out/x64/`, e o instalador já a inclui.
+A versão do Windows fica em [Nativo](Nativo/README.md) e reaproveita o login, a biblioteca, o estado, a bandeja e a atualização de `Feather/src`.
 
 As métricas do Linux e o indicador do GNOME são específicos do Debian. Consulte também o [medidor de recursos](Medidor/README.md) e o [protótipo de atalhos locais](Atalhos.html).
 

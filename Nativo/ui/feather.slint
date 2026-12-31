@@ -1,0 +1,521 @@
+import { ListView } from "std-widgets.slint";
+
+global Cor {
+    out property <color> fundo: #0e1719;
+    out property <color> painel: #152124;
+    out property <color> realce: #22363a;
+    out property <color> linha: #2b3f42;
+    out property <color> texto: #eff5ee;
+    out property <color> suave: #a3b8b5;
+    out property <color> cor: #a2e7c9;
+    out property <color> aviso: #ffcb95;
+}
+
+export struct Item {
+    name: string,
+    detail: string,
+    time: string,
+    cover: image,
+    covered: bool,
+    playable: bool,
+    active: bool,
+}
+
+component Capa inherits Rectangle {
+    in property <image> cover;
+    in property <bool> covered;
+    in property <image> icon: @image-url("note.svg");
+    in property <length> size: 40px;
+    width: size;
+    height: size;
+    border-radius: 4px;
+    background: covered ? transparent : Cor.realce;
+    if covered: Image { source: cover; width: 100%; height: 100%; }
+    if !covered: Image { source: icon; colorize: Cor.cor; width: size * 0.45; height: self.width; }
+}
+
+component Linha inherits Rectangle {
+    in property <Item> item;
+    in property <int> weight: 500;
+    in property <image> icon: @image-url("note.svg");
+    in property <bool> selected;
+    in property <bool> filled: true;
+    in property <color> hover: Cor.realce;
+    callback clicked();
+    height: 53px;
+    border-radius: 8px;
+    background: (selected && filled) || (area.has-hover && item.playable) ? hover : transparent;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 12px;
+        spacing: 11px;
+        opacity: item.playable ? 1 : 0.45;
+        VerticalLayout {
+            alignment: center;
+            Capa { cover: item.cover; covered: item.covered; icon: root.icon; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: item.name; color: root.selected ? Cor.cor : Cor.texto; font-size: 15px; font-weight: root.weight; overflow: elide; }
+            if item.detail != "": Text { text: item.detail; color: Cor.suave; font-size: 13px; overflow: elide; }
+        }
+        if item.time != "": Text { text: item.time; color: Cor.suave; font-size: 13px; vertical-alignment: center; }
+    }
+    area := TouchArea {
+        enabled: item.playable;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Botao inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 34px;
+    border-radius: 8px;
+    background: enabled && area.has-hover ? Cor.realce : transparent;
+    opacity: enabled ? 1 : 0.45;
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        Text { text: root.text; color: Cor.texto; font-size: 15px; vertical-alignment: center; }
+    }
+    area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Icone inherits Rectangle {
+    in property <image> icon;
+    in property <bool> enabled: true;
+    in property <bool> mode;
+    in property <bool> on;
+    callback clicked();
+    width: 42px;
+    height: 34px;
+    border-radius: 8px;
+    background: enabled && area.has-hover ? Cor.realce : transparent;
+    opacity: enabled ? 1 : 0.45;
+    Image { source: icon; colorize: on ? Cor.cor : mode ? Cor.suave : Cor.texto; width: 20px; height: 20px; }
+    if mode && on: Rectangle { y: parent.height - 5px; width: 4px; height: 4px; border-radius: 2px; background: Cor.cor; }
+    area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Principal inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 38px;
+    border-radius: 19px;
+    background: enabled && area.has-hover ? #c4f7e0 : Cor.cor;
+    opacity: enabled ? 1 : 0.45;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        Text { text: root.text; color: #12191b; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+    }
+    area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Conexao inherits Rectangle {
+    in property <int> step;
+    in property <bool> busy;
+    in property <string> error;
+    in property <string> device;
+    callback main(string);
+    callback link();
+    callback skip();
+    background: Cor.fundo;
+    TouchArea { }
+    VerticalLayout {
+        x: (root.width - self.width) / 2;
+        width: 520px;
+        alignment: center;
+        spacing: 14px;
+        Text { text: "PRIMEIRA CONEXÃO · PASSO " + root.step + " DE 3"; color: Cor.suave; font-size: 13px; }
+        Text {
+            text: root.step == 1 ? "Baixe o player do Spotify" : root.step == 2 ? "Crie sua chave" : "Conecte pelo celular";
+            color: Cor.texto;
+            font-size: 28px;
+            font-weight: 700;
+        }
+        Text {
+            text: root.step == 1 ? "O Feather toca as músicas com o Spotify Soloist, um programa oficial do Spotify. Ele será baixado direto do Spotify (cerca de 10 MB). Sua conta precisa ser Premium."
+                : root.step == 2 ? "1. Abra a página do Spotify e crie uma chave do Soloist.\n2. Copie a chave e cole abaixo. Ela fica guardada só neste computador: não a envie a ninguém."
+                : "1. Deixe o celular na mesma rede Wi-Fi deste computador.\n2. No Spotify do celular, toque uma música e abra a lista de aparelhos.\n3. Escolha " + root.device + ".\n\nSe o Windows perguntar, permita o acesso à rede. Só é preciso fazer isso uma vez.";
+            color: Cor.texto;
+            wrap: word-wrap;
+        }
+        if root.step == 2: Rectangle {
+            height: 38px;
+            border-radius: 19px;
+            background: Cor.painel;
+            border-width: key.has-focus ? 2px : 1px;
+            border-color: key.has-focus ? Cor.cor : Cor.linha;
+            clip: true;
+            key := TextInput {
+                x: 16px;
+                width: parent.width - 32px;
+                height: 100%;
+                color: Cor.texto;
+                input-type: password;
+                single-line: true;
+                vertical-alignment: center;
+                enabled: !root.busy;
+                edited => { root.typed = self.text; }
+                accepted => { root.main(self.text); }
+            }
+        }
+        if root.error != "": Text { text: root.error; color: Cor.aviso; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            if root.step == 1: Principal { text: root.busy ? "Baixando…" : "Baixar"; enabled: !root.busy; clicked => { root.main(""); } }
+            if root.step == 2: Principal { text: root.busy ? "Salvando…" : "Salvar chave"; enabled: !root.busy && root.typed != ""; clicked => { root.main(root.typed); root.typed = ""; } }
+            if root.step == 2: Botao { height: 38px; text: "Abrir a página do Spotify"; clicked => { root.link(); } }
+            if root.step == 3: Text { text: "Esperando o celular…"; color: Cor.cor; vertical-alignment: center; }
+            Botao { height: 38px; text: "Agora não"; enabled: !root.busy; clicked => { root.skip(); } }
+        }
+    }
+    property <string> typed;
+}
+
+component Barra inherits Rectangle {
+    in property <float> value;
+    in property <bool> enabled;
+    out property <bool> dragging: area.pressed;
+    property <float> held;
+    out property <float> shown: dragging ? held : value;
+    callback moved(float);
+    callback released(float);
+    height: 20px;
+    opacity: enabled ? 1 : 0.45;
+    Rectangle { x: 0; width: 100%; height: 6px; border-radius: 3px; background: #3b3b3b; border-width: 1px; border-color: #858585; }
+    Rectangle { x: 0; width: 8px + (parent.width - 16px) * root.shown; height: 6px; border-radius: 3px; background: Cor.cor; }
+    Rectangle { x: (parent.width - 16px) * root.shown; width: 16px; height: 16px; border-radius: 8px; background: enabled && area.has-hover ? #c4f7e0 : Cor.cor; }
+    function place(x: length) {
+        root.held = clamp((x - 8px) / (root.width - 16px), 0, 1);
+        root.moved(root.held);
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.place(self.mouse-x); }
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.released(root.held); }
+        }
+        moved => { if (self.pressed) { root.place(self.mouse-x); } }
+    }
+}
+
+export component FeatherWindow inherits Window {
+    title: "Feather Music";
+    icon: @image-url("../../Feather/feather.svg");
+    preferred-width: 1200px;
+    preferred-height: 760px;
+    min-width: 720px;
+    min-height: 420px;
+    background: Cor.fundo;
+    default-font-size: 15px;
+
+    in property <bool> ready;
+    in property <string> intro: "Conectando ao Spotify…";
+    in property <[Item]> playlists;
+    in property <[Item]> tracks;
+    in property <[Item]> suggestions;
+    in property <[string]> upcoming;
+    in property <bool> liked;
+    in property <string> side;
+    in property <bool> more-lists;
+    in property <string> heading: "Sua biblioteca";
+    in property <string> notice;
+    in property <string> warning;
+    in property <Item> now: { name: "Nada tocando", detail: "Escolha uma música", playable: true };
+    in property <bool> can-toggle;
+    in property <bool> live;
+    in property <bool> playing;
+    in property <bool> shuffle;
+    in property <int> repeat;
+    in property <float> duration;
+    in property <float> position;
+    in property <float> volume;
+    in property <bool> volume-ready;
+    in-out property <int> highlighted: -1;
+    in-out property <bool> queue-open;
+    in-out property <string> query <=> input.text;
+
+    in property <string> device;
+    in property <string> update;
+    // Passo da primeira conexão: 0 pronto, 1 baixar, 2 chave, 3 celular.
+    in property <int> setup;
+    in property <bool> setup-busy;
+    in property <string> setup-error;
+    callback setup-main(string);
+    callback setup-link();
+    callback setup-skip();
+
+    callback open-liked();
+    callback open-playlist(int);
+    callback reload-lists();
+    callback load-more-lists();
+    callback play(int);
+    callback search();
+    callback typed();
+    callback choose(int);
+    callback close-suggestions();
+    callback toggle();
+    callback previous();
+    callback next();
+    callback toggle-shuffle();
+    callback cycle-repeat();
+    callback seek(float);
+    callback set-volume(float);
+    callback disconnect();
+    pure callback clock(float) -> string;
+
+    public function scroll-top() { list.content-y = 0px; }
+
+    if !root.ready: VerticalLayout {
+        alignment: center;
+        spacing: 8px;
+        Text { text: "FEATHER MUSIC"; color: Cor.suave; font-size: 13px; horizontal-alignment: center; }
+        Text { text: "Abrindo seu player"; color: Cor.texto; font-size: 30px; font-weight: 700; horizontal-alignment: center; }
+        Text { text: root.intro; color: Cor.texto; horizontal-alignment: center; wrap: word-wrap; }
+    }
+
+    VerticalLayout {
+        visible: root.ready;
+        HorizontalLayout {
+            vertical-stretch: 1;
+            Rectangle {
+                width: 260px;
+                background: Cor.painel;
+                VerticalLayout {
+                    padding: 10px;
+                    padding-top: 13px;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-bottom: 10px;
+                        Text { text: "Feather Music"; color: Cor.texto; font-size: 17px; font-weight: 700; }
+                    }
+                    Linha {
+                        item: { name: "Músicas curtidas", playable: true };
+                        icon: @image-url("heart.svg");
+                        weight: 700;
+                        selected: root.liked;
+                        clicked => { root.open-liked(); }
+                    }
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-top: 8px;
+                        Text { text: "Playlists"; color: Cor.suave; font-size: 13.6px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                        Icone { icon: @image-url("reload.svg"); mode: true; width: 34px; clicked => { root.reload-lists(); } }
+                    }
+                    ListView {
+                        vertical-stretch: 1;
+                        for item[i] in root.playlists: Linha {
+                            item: item;
+                            selected: item.active;
+                            clicked => { root.open-playlist(i); }
+                        }
+                    }
+                    if root.side != "": Text { text: root.side; color: Cor.suave; font-size: 13px; wrap: word-wrap; }
+                    if root.more-lists: Botao { text: "Mais playlists"; clicked => { root.load-more-lists(); } }
+                    Rectangle { height: 1px; background: Cor.linha; }
+                    if root.update != "": Text { text: root.update; color: Cor.suave; font-size: 13px; wrap: word-wrap; }
+                    HorizontalLayout {
+                        padding-top: 8px;
+                        alignment: start;
+                        Botao { text: "Desconectar"; clicked => { root.disconnect(); } }
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding-left: 19px;
+                padding-right: 19px;
+                padding-top: 13px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    field := Rectangle {
+                        width: 400px;
+                        height: 38px;
+                        border-radius: 19px;
+                        background: Cor.painel;
+                        border-width: input.has-focus ? 2px : 1px;
+                        border-color: input.has-focus ? Cor.cor : Cor.linha;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 6px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                clip: true;
+                                if input.text == "": Text { x: 0; height: 100%; text: "Buscar música ou artista"; color: Cor.suave; vertical-alignment: center; }
+                                input := TextInput {
+                                    width: 100%;
+                                    height: 100%;
+                                    color: Cor.texto;
+                                    selection-background-color: #3f6f66;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    edited => { root.typed(); }
+                                    accepted => {
+                                        if (root.highlighted >= 0) { root.choose(root.highlighted); } else { root.search(); }
+                                    }
+                                    key-pressed(e) => {
+                                        if (root.suggestions.length > 0) {
+                                            if (e.text == Key.DownArrow) { root.highlighted = root.highlighted + 1 >= root.suggestions.length ? -1 : root.highlighted + 1; return accept; }
+                                            if (e.text == Key.UpArrow) { root.highlighted = root.highlighted < 0 ? root.suggestions.length - 1 : root.highlighted - 1; return accept; }
+                                            if (e.text == Key.Escape) { root.close-suggestions(); return accept; }
+                                        }
+                                        reject
+                                    }
+                                }
+                            }
+                            if input.text != "": Icone { icon: @image-url("clear.svg"); width: 30px; clicked => { input.text = ""; root.close-suggestions(); input.focus(); } }
+                        }
+                    }
+                    Botao { height: 38px; text: "Buscar"; clicked => { root.search(); } }
+                }
+                HorizontalLayout {
+                    padding-top: 16px;
+                    Text { text: root.heading; color: Cor.texto; font-size: 25.6px; font-weight: 700; overflow: elide; }
+                }
+                Text { height: 26px; text: root.notice; color: Cor.aviso; overflow: elide; vertical-alignment: center; }
+                list := ListView {
+                    vertical-stretch: 1;
+                    for item[i] in root.tracks: Linha {
+                        item: item;
+                        selected: item.active;
+                        filled: false;
+                        clicked => { root.play(i); }
+                    }
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Cor.linha; }
+        Rectangle {
+            height: root.warning != "" ? 100px : 77px;
+            background: Cor.painel;
+            VerticalLayout {
+                x: 0;
+                width: 100%;
+                padding-left: 16px;
+                padding-right: 16px;
+                HorizontalLayout {
+                    height: 77px;
+                    spacing: 16px;
+                    HorizontalLayout {
+                        width: (root.width - 64px) * 0.294;
+                        spacing: 13px;
+                        VerticalLayout { alignment: center; Capa { size: 56px; cover: root.now.cover; covered: root.now.covered; } }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: root.now.name; color: Cor.texto; font-weight: 700; overflow: elide; }
+                            Text { text: root.now.detail; color: Cor.suave; font-size: 13px; overflow: elide; }
+                        }
+                    }
+                    VerticalLayout {
+                        width: (root.width - 64px) * 0.412;
+                        alignment: center;
+                        spacing: 2px;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 5px;
+                            VerticalLayout { alignment: center; Icone { icon: @image-url("shuffle.svg"); mode: true; on: root.shuffle; enabled: root.live; clicked => { root.toggle-shuffle(); } } }
+                            VerticalLayout { alignment: center; Icone { icon: @image-url("back.svg"); enabled: root.live; clicked => { root.previous(); } } }
+                            Rectangle {
+                                width: 38px;
+                                height: 38px;
+                                border-radius: 19px;
+                                background: root.can-toggle && big.has-hover ? #c4f7e0 : Cor.cor;
+                                opacity: root.can-toggle ? 1 : 0.45;
+                                Image { width: 20px; height: 20px; colorize: #12191b; source: root.playing ? @image-url("pause.svg") : @image-url("play.svg"); }
+                                big := TouchArea { enabled: root.can-toggle; mouse-cursor: pointer; clicked => { root.toggle(); } }
+                            }
+                            VerticalLayout { alignment: center; Icone { icon: @image-url("forward.svg"); enabled: root.live; clicked => { root.next(); } } }
+                            VerticalLayout { alignment: center; Icone { icon: root.repeat == 2 ? @image-url("repeat1.svg") : @image-url("repeat.svg"); mode: true; on: root.repeat > 0; enabled: root.live; clicked => { root.cycle-repeat(); } } }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            seekbar := Barra {
+                                horizontal-stretch: 1;
+                                enabled: root.live && root.duration > 0;
+                                value: root.duration > 0 ? clamp(root.position / root.duration, 0, 1) : 0;
+                                released(v) => { root.seek(v); }
+                            }
+                            Text { text: root.clock(seekbar.shown * root.duration) + " / " + root.clock(root.duration); color: Cor.suave; font-size: 13px; vertical-alignment: center; }
+                        }
+                    }
+                    HorizontalLayout {
+                        width: (root.width - 64px) * 0.294;
+                        alignment: end;
+                        spacing: 6px;
+                        if root.upcoming.length > 0: VerticalLayout { alignment: center; Icone { icon: @image-url("queue.svg"); on: root.queue-open; clicked => { root.queue-open = !root.queue-open; } } }
+                        VerticalLayout {
+                            alignment: center;
+                            volbar := Barra { width: 110px; enabled: root.volume-ready; value: root.volume; released(v) => { root.set-volume(v); } }
+                        }
+                        Text { width: 38px; text: round(volbar.shown * 100) + "%"; color: Cor.suave; font-size: 13px; vertical-alignment: center; }
+                    }
+                }
+                if root.warning != "": Text { text: root.warning; color: Cor.aviso; horizontal-alignment: center; overflow: elide; }
+            }
+        }
+    }
+
+    // Um clique fora fecha as sugestões e a fila.
+    if root.suggestions.length > 0 || root.queue-open: TouchArea {
+        y: 56px;
+        height: root.height - 56px - (root.queue-open ? 78px : 0px);
+        clicked => { root.close-suggestions(); root.queue-open = false; }
+    }
+    if root.suggestions.length > 0: Rectangle {
+        x: 279px;
+        y: 56px;
+        width: 480px;
+        height: root.suggestions.length * 53px + 12px;
+        background: Cor.realce;
+        border-width: 1px;
+        border-color: Cor.linha;
+        border-radius: 10px;
+        TouchArea { }
+        VerticalLayout {
+            padding: 6px;
+            for item[i] in root.suggestions: Rectangle {
+                height: 53px;
+                border-radius: 6px;
+                background: root.highlighted == i ? Cor.linha : transparent;
+                Linha { width: 100%; item: item; weight: 700; hover: Cor.linha; clicked => { root.choose(i); } }
+            }
+        }
+    }
+    if root.queue-open && root.upcoming.length > 0: Rectangle {
+        x: root.width - 316px;
+        y: root.height - 90px - self.height;
+        width: 300px;
+        height: box.preferred-height;
+        background: Cor.realce;
+        border-radius: 10px;
+        TouchArea { }
+        box := VerticalLayout {
+            padding: 13px;
+            spacing: 8px;
+            Text { text: "A seguir"; color: Cor.suave; font-size: 13.6px; font-weight: 700; }
+            for song in root.upcoming: Text { text: song; color: Cor.texto; overflow: elide; }
+        }
+    }
+    if root.setup > 0: Conexao {
+        width: 100%;
+        height: 100%;
+        step: root.setup;
+        busy: root.setup-busy;
+        error: root.setup-error;
+        device: root.device;
+        main(key) => { root.setup-main(key); }
+        link => { root.setup-link(); }
+        skip => { root.setup-skip(); }
+    }
+}
