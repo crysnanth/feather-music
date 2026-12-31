@@ -75,6 +75,25 @@ impl State {
         self.save(data)
     }
 
+    /// Guarda a última lista tocada, que volta à tela na próxima abertura. A busca não conta.
+    #[allow(dead_code)]
+    pub(crate) fn played(&mut self, list: &str, name: &str) -> Result<()> {
+        if list != "liked" && !is_id(list) {
+            return Ok(());
+        }
+        let mut data = self.data.clone();
+        data["last"] = json!({"id":list,"name":name});
+        self.save(data)
+    }
+
+    /// Última lista tocada e seu nome. Até a 0.21.0, só a origem da fila era guardada.
+    #[allow(dead_code)]
+    pub(crate) fn last(&self) -> Option<(&str, Option<&str>)> {
+        let last = &self.data["last"];
+        let id = last["id"].as_str().or(self.data["origin"].as_str())?;
+        (id == "liked" || is_id(id)).then_some((id, last["name"].as_str()))
+    }
+
     /// Comando que retoma a última música de onde parou.
     pub(crate) fn resume(&self) -> Result<Value> {
         let id = self.data["track"]["id"]
@@ -209,6 +228,22 @@ fn state_survives_reopening() {
     std::fs::write(&path, "{\"volume\":").unwrap();
     assert!(State::open(Some(path)).resume().is_err());
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn last_list_played() {
+    let (old, list) = ("a".repeat(22), "b".repeat(22));
+    let mut state = State::open(None);
+    assert_eq!(state.last(), None);
+    state.queue(&json!({"uris":[]}), Some("search")).unwrap();
+    assert_eq!(state.last(), None);
+    state.queue(&json!({"uris":[]}), Some(&old)).unwrap();
+    assert_eq!(state.last(), Some((old.as_str(), None)));
+    state.played(&list, "Treino").unwrap();
+    state.played("search", "Busca por jazz").unwrap();
+    assert_eq!(state.last(), Some((list.as_str(), Some("Treino"))));
+    state.played("liked", "Músicas curtidas").unwrap();
+    assert_eq!(state.last(), Some(("liked", Some("Músicas curtidas"))));
 }
 
 #[test]
