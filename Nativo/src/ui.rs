@@ -370,9 +370,15 @@ impl App {
         self.window.set_notice(text.into());
     }
 
-    /// Abre com músicas na tela: as curtidas, se já autorizadas, ou a primeira playlist acessível.
+    /// Abre com músicas na tela: a última lista tocada, as curtidas, se já autorizadas,
+    /// ou a primeira playlist acessível.
     fn start(&self) {
         let (turn, now) = (self.turn.clone(), self.click());
+        let state = self.state.lock().unwrap();
+        let last = state
+            .last()
+            .map(|(id, name)| (id.to_owned(), name.unwrap_or("Playlist").to_owned()));
+        drop(state);
         self.say("Carregando músicas…");
         self.job(move |api| {
             let lists = api.load("list", 0, "", "");
@@ -381,10 +387,23 @@ impl App {
                 .as_ref()
                 .ok()
                 .and_then(|page| page["items"].as_array());
-            for item in found.into_iter().flatten().take(3) {
-                if let (Some(id), Some(name)) = (item["id"].as_str(), item["name"].as_str()) {
-                    options.push((id.into(), name.into()));
+            let found: Vec<_> = found
+                .into_iter()
+                .flatten()
+                .filter_map(|item| Some((item["id"].as_str()?, item["name"].as_str()?)))
+                .collect();
+            for (id, name) in found.iter().take(3) {
+                options.push(((*id).into(), (*name).into()));
+            }
+            if let Some((id, mut name)) = last {
+                options.retain(|(view, _)| *view != id);
+                // A playlist pode ter mudado de nome.
+                if let Some((_, new)) = found.iter().find(|(found, _)| *found == id) {
+                    name = (*new).into();
+                } else if id == "liked" {
+                    name = "Músicas curtidas".into();
                 }
+                options.insert(0, (id, name));
             }
             with(move |app| app.show_lists(lists, 0));
             for (view, title) in options {
@@ -556,9 +575,10 @@ impl App {
             (row.id.clone(), before)
         };
         let view = self.source.borrow().0.clone();
+        let title = self.window.get_heading();
         self.say("Preparando o Feather…");
         self.job(move |api| {
-            let result = api.play(position, &id, &view);
+            let result = api.play(position, &id, &view, &title);
             with(move |app| app.say(result.err().map_or("", refusal)));
         });
     }

@@ -132,7 +132,12 @@ component Icone inherits Rectangle {
     in property <bool> on;
     // Sem fundo: ao passar o mouse, só o ícone clareia.
     in property <bool> flat;
+    in property <string> label;
+    out property <bool> over: area.has-hover;
     callback clicked();
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
     width: 42px;
     height: 34px;
     border-radius: 8px;
@@ -427,8 +432,9 @@ export component FeatherWindow inherits Window {
                     HorizontalLayout {
                         padding-top: 8px;
                         padding-right: 8px;
-                        Botao { text: "Desconectar"; clicked => { root.disconnect(); } }
-                        Text { text: "Versão " + root.version; color: Cor.suave; font-size: 13px; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; }
+                        exit := Icone { icon: @image-url("exit.svg"); label: "Desconectar"; clicked => { root.disconnect(); } }
+                        // Com o mouse no ícone, diz o que ele faz.
+                        Text { text: exit.over ? exit.label : "Versão " + root.version; color: Cor.suave; font-size: 13px; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; }
                     }
                 }
             }
@@ -438,13 +444,10 @@ export component FeatherWindow inherits Window {
                 padding-right: 19px;
                 padding-top: 13px;
                 HorizontalLayout {
-                    alignment: start;
                     spacing: 8px;
+                    // Ocupa a largura toda, menos a do botão Buscar.
                     field := Rectangle {
-                        // Encolhe em janelas estreitas para o botão Buscar caber.
-                        min-width: 200px;
-                        preferred-width: 400px;
-                        max-width: 400px;
+                        horizontal-stretch: 1;
                         height: 38px;
                         border-radius: 19px;
                         background: Cor.painel;
@@ -484,7 +487,7 @@ export component FeatherWindow inherits Window {
                             }
                         }
                     }
-                    Botao { height: 38px; text: "Buscar"; clicked => { root.search(); } }
+                    Botao { height: 38px; horizontal-stretch: 0; text: "Buscar"; clicked => { root.search(); } }
                 }
                 HorizontalLayout {
                     padding-top: 16px;
@@ -592,7 +595,7 @@ export component FeatherWindow inherits Window {
     if root.suggestions.length > 0: Rectangle {
         x: 279px;
         y: 56px;
-        width: min(480px, root.width - 298px);
+        width: field.width;
         height: root.suggestions.length * 53px + 12px;
         background: Cor.realce;
         border-width: 1px;

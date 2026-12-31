@@ -72,10 +72,14 @@ impl Api {
     }
 
     /// Toca a faixa e as seguintes da lista carregada, que é `view`.
-    pub fn play(&mut self, index: usize, id: &str, view: &str) -> Result<(), u16> {
+    pub fn play(&mut self, index: usize, id: &str, view: &str, title: &str) -> Result<(), u16> {
         let body =
             command(&self.allowed, &format!("{index}/{id}"), "soloist").map_err(|_| 404_u16)?;
-        self.put(&body, Some(view))
+        self.put(&body, Some(view))?;
+        if let Err(e) = self.state.lock().unwrap().played(view, title) {
+            eprintln!("Falha ao guardar a última lista: {e}");
+        }
+        Ok(())
     }
 
     /// Retoma a última música de onde parou.
