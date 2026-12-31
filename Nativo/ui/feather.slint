@@ -91,13 +91,15 @@ component Icone inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> mode;
     in property <bool> on;
+    // Sem fundo: ao passar o mouse, só o ícone clareia.
+    in property <bool> flat;
     callback clicked();
     width: 42px;
     height: 34px;
     border-radius: 8px;
-    background: enabled && area.has-hover ? Cor.realce : transparent;
+    background: enabled && !flat && area.has-hover ? Cor.realce : transparent;
     opacity: enabled ? 1 : 0.45;
-    Image { source: icon; colorize: on ? Cor.cor : mode ? Cor.suave : Cor.texto; width: 20px; height: 20px; }
+    Image { source: icon; colorize: on ? Cor.cor : mode || (flat && !area.has-hover) ? Cor.suave : Cor.texto; width: 20px; height: 20px; }
     if mode && on: Rectangle { y: parent.height - 5px; width: 4px; height: 4px; border-radius: 2px; background: Cor.cor; }
     area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -395,7 +397,7 @@ export component FeatherWindow inherits Window {
                             }
                             if input.text != "": VerticalLayout {
                                 alignment: center;
-                                Icone { icon: @image-url("clear.svg"); width: 30px; clicked => { input.text = ""; root.close-suggestions(); input.focus(); } }
+                                Icone { icon: @image-url("clear.svg"); flat: true; width: 30px; clicked => { input.text = ""; root.close-suggestions(); input.focus(); } }
                             }
                         }
                     }
@@ -525,22 +527,15 @@ export component FeatherWindow inherits Window {
         x: root.width - 316px;
         y: root.height - root.player-height - 13px - self.height;
         width: 300px;
-        height: min(52px + root.upcoming.length * 27px, root.height - root.player-height - 26px);
+        height: box.preferred-height;
         background: Cor.realce;
         border-radius: 10px;
         TouchArea { }
-        VerticalLayout {
+        box := VerticalLayout {
             padding: 13px;
-            padding-right: 4px;
             spacing: 8px;
             Text { text: "A seguir"; color: Cor.suave; font-size: 13.6px; font-weight: 700; }
-            ListView {
-                vertical-stretch: 1;
-                for song in root.upcoming: Rectangle {
-                    height: 27px;
-                    Text { x: 0; width: parent.width - 16px; height: 100%; text: song; color: Cor.texto; overflow: elide; vertical-alignment: center; }
-                }
-            }
+            for song in root.upcoming: Text { text: song; color: Cor.texto; overflow: elide; }
         }
     }
     if root.setup > 0: Conexao {
