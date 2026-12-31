@@ -40,7 +40,7 @@ jobs:
         if: steps.versao.outputs.nova
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-mingw-w64-x86-64 nsis libdbus-1-dev
+          sudo apt-get install -y gcc-mingw-w64-x86-64 nsis libdbus-1-dev libfontconfig1-dev
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target x86_64-pc-windows-gnu --no-self-update
       - name: Testar
         if: steps.versao.outputs.nova
