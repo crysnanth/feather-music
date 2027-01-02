@@ -278,6 +278,8 @@ fn only_newer_installers() {
     assert!(newer(&latest, "0.9.0").is_some());
     assert!(newer(&latest, "0.18.0").is_none());
     assert!(newer(&latest, "1.0.0").is_none());
+    let first = release("windows-1.0.0", "Instalar-Feather-Music-1.0.0.exe");
+    assert_eq!(newer(&first, "0.25.0").unwrap().version, "1.0.0");
     for tag in [
         "v0.18.0",
         "windows-0.18",
