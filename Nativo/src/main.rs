@@ -5,6 +5,7 @@
 mod announce;
 mod api;
 mod covers;
+mod login;
 #[cfg(windows)]
 mod media;
 mod setup;
@@ -72,6 +73,7 @@ fn lock() -> Result<Option<std::fs::File>> {
 fn logout() -> Result<()> {
     auth::forget(&keyring::Entry::new("Feather Music", auth::ID)?)?;
     for entry in [
+        login::entry()?,
         auth::sdk_entry()?,
         auth::liked_entry()?,
         auth::control_entry()?,

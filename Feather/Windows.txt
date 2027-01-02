@@ -3,7 +3,7 @@ Feather Music 0.19.2 • Windows x64
 1. Abra Instalar-Feather-Music-0.19.2.exe. Não precisa de administrador, Rust ou Spotify Desktop.
 2. Na última tela, clique em Concluir. O Feather abre e cria um atalho na área de trabalho. Depois, abra pelo atalho ou procure Feather Music no Menu Iniciar.
 3. Na primeira vez, siga os três passos da tela: baixe o Spotify Soloist, que toca as músicas; crie uma chave gratuita no site do Spotify e cole no Feather; e, no Spotify do celular, na mesma rede Wi-Fi, escolha "Feather Music" na lista de aparelhos. Não envie a chave a ninguém.
-4. Autorize o Spotify no navegador e volte à janela do Feather. As playlists e as músicas aparecem em seguida. O primeiro acesso às playlists, às curtidas e aos controles pode solicitar permissões separadas. Se aceitar salvar o login, o aplicativo usa o Gerenciador de Credenciais do Windows. O login do Debian não é transferido.
+4. Autorize o Spotify no navegador e volte à janela do Feather. As playlists e as músicas aparecem em seguida. Uma só permissão vale para as playlists, as curtidas e os controles. O login fica salvo no Gerenciador de Credenciais do Windows. O login do Debian não é transferido.
 5. Escolha uma playlist ou Músicas curtidas à esquerda, ou use a busca, e clique em uma música para tocar. A fila inclui as faixas seguintes já carregadas na lista, até cem. A reprodução pode parar em outro aparelho da mesma conta.
 
 Requisitos

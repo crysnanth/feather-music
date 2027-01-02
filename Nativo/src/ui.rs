@@ -342,7 +342,7 @@ fn failure(view: &str, status: u16) -> &'static str {
         401 | 403 if view == "liked" => {
             "Acesso às curtidas não confirmado. Tente novamente e confira a autorização."
         }
-        401 => "Confira a autorização da biblioteca no navegador e tente novamente.",
+        401 => "Confira a autorização do Feather no navegador e tente novamente.",
         403 => "O Spotify restringiu esta playlist.",
         404 => "Playlist indisponível.",
         429 => "Muitas consultas. Aguarde e tente novamente.",
@@ -421,7 +421,7 @@ impl App {
 
     fn lists(&self, offset: u64) {
         self.window
-            .set_side("Carregando… Se solicitado, autorize a leitura no Spotify.".into());
+            .set_side("Carregando… Se solicitado, autorize o Feather no navegador.".into());
         self.fetch_lists(offset);
     }
     fn fetch_lists(&self, offset: u64) {
@@ -494,7 +494,7 @@ impl App {
     fn browse(&self, view: String, title: String, q: String, play: Option<String>) {
         let (turn, now) = (self.turn.clone(), self.click());
         self.say(if view == "liked" {
-            "Carregando curtidas… Se solicitado, autorize a leitura no Spotify."
+            "Carregando curtidas… Se solicitado, autorize o Feather no navegador."
         } else {
             "Carregando músicas…"
         });
