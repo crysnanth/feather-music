@@ -5,6 +5,7 @@ Target amd64-unicode
   !error "Use ./gerar-instalador.sh"
 !endif
 !include MUI2.nsh
+!include FileFunc.nsh
 
 !if "${EDICAO}" == "Feather"
   !define ID "FeatherMusic"
@@ -77,6 +78,24 @@ Function .onInit
     ${Next}
   ${EndIf}
   !insertmacro EsperarFechar
+FunctionEnd
+
+; O Feather usa /ABRIR quando a pessoa clica em "Reiniciar e atualizar".
+Function Reabrir
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/ABRIR" $1
+  ${IfNot} ${Errors}
+    Exec '"$INSTDIR\${NOME}.exe"'
+  ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+  Call Reabrir
+FunctionEnd
+
+Function .onInstFailed
+  Call Reabrir
 FunctionEnd
 
 Function un.onInit

@@ -50,7 +50,7 @@ Os arquivos `Instalar-Feather-Music-<versão>.exe` e `Instalar-Feather-Standalon
 
 ### Publicar uma versão
 
-Aumente `version` em `Nativo/Cargo.toml` e atualize o `Cargo.lock`. Quando a mudança chega ao `main`, o GitHub Actions gera os dois instaladores, abre cada programa em um Windows de verdade e, se nenhum fechar sozinho, publica o release `windows-<versão>` com o texto de `texto-do-release.md`. O Feather Music instalado confere o SHA-256 informado pelo GitHub e se atualiza ao fechar. O Standalone não se atualiza sozinho.
+Aumente `version` em `Nativo/Cargo.toml` e atualize o `Cargo.lock`. Quando a mudança chega ao `main`, o GitHub Actions gera os dois instaladores, abre cada programa em um Windows de verdade e, se nenhum fechar sozinho, publica o release `windows-<versão>` com o texto de `texto-do-release.md`. O Feather Music instalado procura versões novas a cada hora, baixa quando a pessoa clica no ícone ao lado da versão, confere o SHA-256 informado pelo GitHub e se atualiza ao reiniciar ou fechar. O Standalone não se atualiza sozinho.
 
 ## Desenvolvimento do cliente Spotify
 

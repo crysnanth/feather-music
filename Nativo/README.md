@@ -18,4 +18,4 @@ O instalador é gerado com `../gerar-instalador.sh Feather`.
 
     FEATHER_SOLOIST=testes/soloist-falso cargo run --features demo
 
-Usa músicas inventadas e um Soloist falso, sem som. Qualquer chave serve. `FALSO_ESPERA=5` simula a espera pelo celular.
+Usa músicas inventadas e um Soloist falso, sem som. Qualquer chave serve. O aviso de versão nova também é inventado: o primeiro download falha e o segundo termina. `FALSO_ESPERA=5` simula a espera pelo celular.

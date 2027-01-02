@@ -22,6 +22,9 @@ export struct Item {
     pinned: bool,
 }
 
+// Etapa da atualização, mostrada ao lado da versão.
+export enum Update { none, available, downloading, failed, ready }
+
 component Capa inherits Rectangle {
     in property <image> cover;
     in property <bool> covered;
@@ -130,6 +133,7 @@ component Icone inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> mode;
     in property <bool> on;
+    in property <color> tint: Cor.cor;
     // Sem fundo: ao passar o mouse, só o ícone clareia.
     in property <bool> flat;
     in property <length> glyph: 20px;
@@ -144,7 +148,7 @@ component Icone inherits Rectangle {
     border-radius: 8px;
     background: enabled && !flat && area.has-hover ? Cor.realce : transparent;
     opacity: enabled ? 1 : 0.45;
-    Image { source: icon; colorize: on ? Cor.cor : mode || (flat && !area.has-hover) ? Cor.suave : Cor.texto; width: root.glyph; height: self.width; }
+    Image { source: icon; colorize: on ? tint : mode || (flat && !area.has-hover) ? Cor.suave : Cor.texto; width: root.glyph; height: self.width; }
     if mode && on: Rectangle { y: parent.height - 5px; width: 4px; height: 4px; border-radius: 2px; background: Cor.cor; }
     area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -152,15 +156,19 @@ component Icone inherits Rectangle {
 component Principal inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
+    in property <bool> small;
     callback clicked();
-    height: 38px;
-    border-radius: 19px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    height: small ? 30px : 38px;
+    border-radius: self.height / 2;
     background: enabled && area.has-hover ? #c4f7e0 : Cor.cor;
     opacity: enabled ? 1 : 0.45;
     HorizontalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
-        Text { text: root.text; color: #12191b; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+        padding-left: small ? 14px : 20px;
+        padding-right: self.padding-left;
+        Text { text: root.text; color: #12191b; font-size: small ? 13px : 15px; font-weight: 600; vertical-alignment: center; }
     }
     area := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -286,6 +294,8 @@ component Miniatura inherits Rectangle {
     in property <bool> live;
     in property <bool> playing;
     in property <bool> on-top;
+    // Há uma versão nova: a janela completa mostra o que fazer.
+    in property <bool> news;
     in property <float> progress;
     in property <string> total;
     in property <float> volume;
@@ -389,6 +399,7 @@ component Miniatura inherits Rectangle {
             height: 20px;
             pin-button := Icone { x: 0px; width: 26px; height: 20px; glyph: 14px; icon: @image-url("pin.svg"); on: root.on-top; flat: true; label: root.on-top ? "Não ficar por cima" : "Ficar por cima"; clicked => { root.pin(); } }
             expand-button := Icone { x: 26px; width: 26px; height: 20px; glyph: 14px; icon: @image-url("expand.svg"); flat: true; label: "Janela completa"; clicked => { root.expand(); } }
+            if root.news: Rectangle { x: 44px; y: 0px; width: 7px; height: 7px; border-radius: 3.5px; background: Cor.cor; }
             close-button := Icone { x: 52px; width: 26px; height: 20px; glyph: 15px; icon: @image-url("clear.svg"); flat: true; label: "Fechar o Feather"; clicked => { root.close(); } }
         }
     }
@@ -445,7 +456,12 @@ export component FeatherWindow inherits Window {
     property <length> player-height: root.warning != "" ? 100px : 77px;
 
     in property <string> device;
-    in property <string> update;
+    in property <Update> update;
+    in property <string> new-version;
+    in property <int> update-percent;
+    in property <image> update-ring;
+    callback download-update();
+    callback restart();
     in property <string> version;
     in-out property <string> list-query <=> filter.text;
     // Passo da primeira conexão: 0 pronto, 1 baixar, 2 chave, 3 celular.
@@ -577,17 +593,47 @@ export component FeatherWindow inherits Window {
                     }
                     if root.more-lists: Botao { text: "Mais playlists"; clicked => { root.load-more-lists(); } }
                     Rectangle { height: 1px; background: Cor.linha; }
-                    if root.update != "": VerticalLayout {
-                        padding: 8px;
-                        padding-bottom: 0px;
-                        Text { text: root.update; color: Cor.suave; font-size: 13px; wrap: word-wrap; }
-                    }
                     HorizontalLayout {
                         padding-top: 8px;
-                        padding-right: 8px;
+                        spacing: 2px;
+                        // O desenho dos ícones já tem uma margem.
+                        padding-right: fetch.shown || root.update == Update.downloading ? 0px : 8px;
                         exit := Icone { icon: @image-url("exit.svg"); label: "Desconectar"; clicked => { root.disconnect(); } }
                         // Com o mouse no ícone, diz o que ele faz.
-                        Text { text: exit.over ? exit.label : "Versão " + root.version; color: Cor.suave; font-size: 13px; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; }
+                        if root.update != Update.ready || exit.over: Text {
+                            text: exit.over ? exit.label
+                                : fetch.hinting ? fetch.label
+                                : root.update == Update.downloading ? "Baixando " + root.update-percent + "%"
+                                : root.update == Update.failed ? fetch.label
+                                : "Versão " + root.version;
+                            color: !exit.over && root.update == Update.failed ? Cor.aviso : fetch.hinting ? Cor.texto : Cor.suave;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                            // O texto também aceita o clique do ícone.
+                            if fetch.shown: TouchArea { mouse-cursor: pointer; clicked => { root.download-update(); } }
+                        }
+                        fetch := Icone {
+                            property <bool> shown: root.update == Update.available || root.update == Update.failed;
+                            // Ao sumir no clique, o ícone não recebe o aviso de que o mouse saiu.
+                            property <bool> hinting: shown && self.over;
+                            visible: shown;
+                            enabled: shown;
+                            width: shown ? 34px : 0px;
+                            on: true;
+                            tint: root.update == Update.failed ? Cor.aviso : Cor.cor;
+                            icon: root.update == Update.failed ? @image-url("reload.svg") : @image-url("download.svg");
+                            label: root.update == Update.failed ? "Tentar de novo" : "Baixar " + root.new-version;
+                            clicked => { root.download-update(); }
+                        }
+                        if root.update == Update.downloading: Rectangle {
+                            width: 34px;
+                            Image { source: root.update-ring; width: 20px; height: 20px; }
+                        }
+                        if root.update == Update.ready && !exit.over: VerticalLayout {
+                            alignment: center;
+                            Principal { small: true; text: "Reiniciar e atualizar"; clicked => { root.restart(); } }
+                        }
                     }
                 }
             }
@@ -785,6 +831,7 @@ export component FeatherWindow inherits Window {
         live: root.live && root.duration > 0;
         playing: root.playing;
         on-top: root.on-top;
+        news: root.update != Update.none;
         progress: root.duration > 0 ? clamp(root.position / root.duration, 0, 1) : 0;
         elapsed: root.clock(self.seeking * root.duration);
         total: root.clock(root.duration);

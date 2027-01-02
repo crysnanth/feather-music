@@ -100,6 +100,9 @@ jobs:
       # Troca entre a janela completa e a miniatura em uma janela de verdade.
       - run: './testes/testes.exe window:: --include-ignored --nocapture | Out-Default'
         shell: pwsh
+      # Baixa um instalador já publicado, como o botão de atualizar.
+      - run: './testes/testes.exe update:: --include-ignored --nocapture | Out-Default'
+        shell: pwsh
       - run: ./testar-instaladores.ps1 instaladores
         shell: pwsh
   publicar:

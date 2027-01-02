@@ -9,7 +9,7 @@ mod state;
 #[cfg(windows)]
 mod tray;
 #[cfg(any(windows, test))]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 mod update;
 #[cfg(windows)]
 mod window;

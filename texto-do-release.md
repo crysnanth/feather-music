@@ -15,6 +15,6 @@ Os arquivos estão em **Assets**, no fim desta página.
 
 Na primeira vez, o Feather Music mostra três passos: baixar o player oficial do Spotify, criar uma chave gratuita no site do Spotify e conectar pelo Spotify do celular, na mesma rede Wi-Fi.
 
-A partir da versão 0.17.0, o Feather Music baixa as próximas versões sozinho e as instala quando você fecha a janela. O Standalone ainda precisa ser atualizado por aqui.
+Quando sai uma versão nova, o Feather Music mostra um ícone verde ao lado da versão. Clique nele para baixar e depois em **Reiniciar e atualizar**. Da versão 0.17.0 até a 0.23.0, o programa baixa a versão nova sozinho e a instala quando você fecha a janela. O Standalone ainda precisa ser atualizado por aqui.
 
 Para remover, abra **Configurações > Aplicativos**, procure o programa e escolha **Desinstalar**.
