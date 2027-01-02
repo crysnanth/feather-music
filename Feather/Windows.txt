@@ -1,6 +1,6 @@
-Feather Music 0.19.2 • Windows x64
+Feather Music 1.0 • Windows x64
 
-1. Abra Instalar-Feather-Music-0.19.2.exe. Não precisa de administrador, Rust ou Spotify Desktop.
+1. Abra o instalador, Instalar-Feather-Music. Não precisa de administrador, Rust ou Spotify Desktop.
 2. Na última tela, clique em Concluir. O Feather abre e cria um atalho na área de trabalho. Depois, abra pelo atalho ou procure Feather Music no Menu Iniciar.
 3. Na primeira vez, siga os três passos da tela: baixe o Spotify Soloist, que toca as músicas; crie uma chave gratuita no site do Spotify e cole no Feather; e, no Spotify do celular, na mesma rede Wi-Fi, escolha "Feather Music" na lista de aparelhos. Não envie a chave a ninguém.
 4. Autorize o Spotify no navegador e volte à janela do Feather. As playlists e as músicas aparecem em seguida. Uma só permissão vale para as playlists, as curtidas e os controles. O login fica salvo no Gerenciador de Credenciais do Windows. O login do Debian não é transferido.
@@ -16,13 +16,11 @@ No Gerenciador de Tarefas, procure Feather Music, que desenha a tela, e soloist.
 O Feather mostra um ícone perto do relógio enquanto está aberto. Clique nele para voltar à janela ou use o botão direito para abrir ou sair. O Windows 11 costuma guardar ícones novos no menu da seta (^). Para deixá-lo sempre visível, arraste o ícone para a barra de tarefas.
 
 Atualizar e sair
-O Feather instalado procura uma versão nova na página de Releases do GitHub ao abrir, baixa em segundo plano e instala quando você fecha a janela. A versão nova aparece na próxima abertura. Os logins salvos são mantidos. Use Desconectar para encerrar a sessão.
+O Feather instalado procura uma versão nova ao abrir e a cada hora. Quando ela existe, aparece um ícone verde no canto inferior esquerdo, ao lado do número da versão. Clique nele para baixar e depois em Reiniciar e atualizar. Se preferir continuar ouvindo, a versão nova é instalada quando você fechar o programa. Os logins salvos são mantidos.
+O botão Desconectar, no mesmo canto, fecha o Feather sem apagar o login.
 
 Desinstalar
 Abra Configurações > Aplicativos, procure Feather Music e escolha Desinstalar. O desinstalador pergunta se você também quer apagar os logins do Spotify e a chave do Soloist salvos.
 
-Versão portátil
-O ZIP contém o mesmo programa sem instalação e sem atualização automática. Extraia para uma pasta permanente e abra Feather Music.exe. Para esquecer os logins, feche a janela, abra o PowerShell na pasta extraída e execute:
-& ".\Feather Music.exe" --logout
-
-O indicador do GNOME e as métricas de processos do Debian não fazem parte desta edição. O instalador e o executável não têm assinatura digital, por isso o Windows pode exibir um aviso do SmartScreen. Confira a origem. No ZIP, compare o SHA-256 com o arquivo incluído se precisar verificar a integridade da extração. Não desative as proteções do Windows.
+Avisos do Windows
+O instalador e o executável não têm assinatura digital, por isso o Windows pode exibir um aviso do SmartScreen. Confira se o arquivo veio da página de Releases do Feather no GitHub. Não desative as proteções do Windows.
