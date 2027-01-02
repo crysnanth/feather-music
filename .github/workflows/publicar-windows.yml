@@ -97,6 +97,9 @@ jobs:
       # Baixa o Soloist do Spotify e confere a assinatura digital, o que só o Windows faz.
       - run: './testes/testes.exe setup:: --include-ignored --nocapture | Out-Default'
         shell: pwsh
+      # Salva, lê e apaga um login de mentira no Gerenciador de Credenciais.
+      - run: './testes/testes.exe auth::cofre --include-ignored --nocapture | Out-Default'
+        shell: pwsh
       # Troca entre a janela completa e a miniatura em uma janela de verdade.
       - run: './testes/testes.exe window:: --include-ignored --nocapture | Out-Default'
         shell: pwsh

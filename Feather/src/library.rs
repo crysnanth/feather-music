@@ -120,8 +120,6 @@ pub(crate) fn library_page(agent: &ureq::Agent, cache: &mut [Option<String>; 2],
     let args: std::collections::HashMap<_, _> = parsed.query_pairs().collect();
     let view = args.get("view").ok_or("view")?.as_ref();
     let cache = &mut cache[usize::from(view == "liked")];
-    let path = library_path(view).ok_or("view")?;
-    let offset = args.get("offset").ok_or("offset")?.parse::<u32>()?;
     for _ in 0..2 {
         if cache.is_none() && view == "liked" {
             let entry = liked_entry()?;
@@ -135,55 +133,67 @@ pub(crate) fn library_page(agent: &ureq::Agent, cache: &mut [Option<String>; 2],
             *cache = Some(session(agent, &entry, "playlist-read-private")?.0);
         }
         let token = cache.as_deref().ok_or("login")?;
-        let mut request = agent
-            .get(format!("https://api.spotify.com/v1/{path}"))
-            .query("limit", page_limit(view))
-            .query("offset", offset.to_string());
-        if view == "search" {
-            request = request
-                .query("type", "track")
-                .query("q", args.get("q").ok_or("q")?.as_ref());
-        }
-        match request
-            .header("Authorization", format!("Bearer {token}"))
-            .call()
-        {
-            Ok(mut response) => {
-                let data: Value = response.body_mut().read_json()?;
-                let page = if view == "search" {
-                    &data["tracks"]
-                } else {
-                    &data
-                };
-                let rows = page["items"].as_array().ok_or("items")?;
-                let mut items = Vec::new();
-                for row in rows {
-                    let t = row.get("item").or_else(|| row.get("track")).unwrap_or(row);
-                    if view != "list" && t["type"] != "track" {
-                        continue;
-                    }
-                    if let (Some(id), Some(name)) = (t["id"].as_str(), t["name"].as_str()) {
-                        if id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric()) {
-                            let artists = t["artists"]
-                                .as_array()
-                                .into_iter()
-                                .flatten()
-                                .filter_map(|a| a["name"].as_str())
-                                .collect::<Vec<_>>()
-                                .join(", ");
-                            items.push(serde_json::json!({"name":name,"id":id,"artists":artists,"explicit":t["explicit"],"duration":t["duration_ms"],"playable":playable(view,t),"image":image(t)}));
-                        }
-                    }
-                }
-                let next = (!rows.is_empty() && !page["next"].is_null())
-                    .then(|| offset as usize + rows.len());
-                return Ok(serde_json::json!({"items":items,"next":next}).to_string());
-            }
-            Err(ureq::Error::StatusCode(401)) => *cache = None,
-            Err(e) => return Err(e.into()),
+        match fetch_page(agent, token, url) {
+            Err(e) if expired(&*e) => *cache = None,
+            page => return page,
         }
     }
     Err("login".into())
+}
+
+/// O Spotify recusou o acesso, que vale por cerca de uma hora.
+pub(crate) fn expired(error: &(dyn std::error::Error + Send + Sync + 'static)) -> bool {
+    matches!(error.downcast_ref(), Some(ureq::Error::StatusCode(401)))
+}
+
+/// Consulta uma página da biblioteca com um acesso já obtido.
+pub(crate) fn fetch_page(agent: &ureq::Agent, token: &str, url: &str) -> Result<String> {
+    let parsed = Url::parse(&format!("http://localhost{url}"))?;
+    let args: std::collections::HashMap<_, _> = parsed.query_pairs().collect();
+    let view = args.get("view").ok_or("view")?.as_ref();
+    let path = library_path(view).ok_or("view")?;
+    let offset = args.get("offset").ok_or("offset")?.parse::<u32>()?;
+    let mut request = agent
+        .get(format!("https://api.spotify.com/v1/{path}"))
+        .query("limit", page_limit(view))
+        .query("offset", offset.to_string());
+    if view == "search" {
+        request = request
+            .query("type", "track")
+            .query("q", args.get("q").ok_or("q")?.as_ref());
+    }
+    let mut response = request
+        .header("Authorization", format!("Bearer {token}"))
+        .call()?;
+    let data: Value = response.body_mut().read_json()?;
+    let page = if view == "search" {
+        &data["tracks"]
+    } else {
+        &data
+    };
+    let rows = page["items"].as_array().ok_or("items")?;
+    let mut items = Vec::new();
+    for row in rows {
+        let t = row.get("item").or_else(|| row.get("track")).unwrap_or(row);
+        if view != "list" && t["type"] != "track" {
+            continue;
+        }
+        if let (Some(id), Some(name)) = (t["id"].as_str(), t["name"].as_str()) {
+            if id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                let artists = t["artists"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|a| a["name"].as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                items.push(serde_json::json!({"name":name,"id":id,"artists":artists,"explicit":t["explicit"],"duration":t["duration_ms"],"playable":playable(view,t),"image":image(t)}));
+            }
+        }
+    }
+    let next = (!rows.is_empty() && !page["next"].is_null())
+        .then(|| offset as usize + rows.len());
+    Ok(serde_json::json!({"items":items,"next":next}).to_string())
 }
 
 #[test]

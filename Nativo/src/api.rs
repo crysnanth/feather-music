@@ -1,6 +1,6 @@
 //! Consultas à Web API do Spotify, uma por vez, em uma thread própria.
-use crate::auth::{control_entry, session};
-use crate::library::{library_page, update_queue};
+use crate::library::{expired, fetch_page, update_queue};
+use crate::login::{Access, Logins};
 use crate::playback::command;
 use crate::soloist::Remote;
 use crate::state::State;
@@ -13,8 +13,7 @@ pub type Job = Box<dyn FnOnce(&mut Api) + Send>;
 
 pub struct Api {
     agent: ureq::Agent,
-    pages: [Option<String>; 2],
-    control: Option<String>,
+    logins: Logins,
     allowed: Vec<String>,
     remote: Remote,
     state: Arc<Mutex<State>>,
@@ -29,8 +28,7 @@ pub fn start(remote: Remote, state: Arc<Mutex<State>>) -> mpsc::Sender<Job> {
                 .timeout_global(Some(Duration::from_secs(20)))
                 .build()
                 .into(),
-            pages: [None, None],
-            control: None,
+            logins: Logins::default(),
             allowed: Vec::new(),
             remote,
             state,
@@ -62,13 +60,31 @@ impl Api {
         let page = if cfg!(feature = "demo") {
             Ok(demo(view, offset))
         } else {
-            library_page(&self.agent, &mut self.pages, &path)
+            self.page(view, extra == "auto", &path)
         };
         page.and_then(|page| {
             update_queue(&mut self.allowed, &path, &page)?;
             Ok(serde_json::from_str(&page)?)
         })
         .map_err(|e| status(&e))
+    }
+
+    fn page(&mut self, view: &str, auto: bool, path: &str) -> crate::Result<String> {
+        let access = if view == "liked" {
+            Access::Liked
+        } else {
+            Access::Lists
+        };
+        for _ in 0..2 {
+            let token = self.logins.token(&self.agent, access, auto)?;
+            match fetch_page(&self.agent, &token, path) {
+                Err(e) if expired(&*e) => {
+                    self.logins.expire(access);
+                }
+                page => return page,
+            }
+        }
+        Err("login".into())
     }
 
     /// Toca a faixa e as seguintes da lista carregada, que é `view`.
@@ -96,7 +112,7 @@ impl Api {
         for _ in 0..4 {
             result = self.request(body);
             match result {
-                Err(401) if self.control.take().is_some() => (),
+                Err(401) if self.logins.expire(Access::Control) => (),
                 // O Spotify pode demorar a reconhecer o aparelho recém-ativado.
                 Err(404) => std::thread::sleep(Duration::from_millis(700)),
                 _ => break,
@@ -116,18 +132,14 @@ impl Api {
                 .send("play", serde_json::json!({"uri":body["uris"][0]}));
             return Ok(());
         }
-        if self.control.is_none() {
-            let entry = control_entry().map_err(|e| status(&e))?;
-            let login = session(&self.agent, &entry, "user-modify-playback-state");
-            self.control = Some(login.map_err(|e| status(&e))?.0);
-        }
+        let token = self
+            .logins
+            .token(&self.agent, Access::Control, false)
+            .map_err(|e| status(&e))?;
         // Sem device_id, o comando vai para o aparelho em uso, que é o Soloist.
         self.agent
             .put("https://api.spotify.com/v1/me/player/play")
-            .header(
-                "Authorization",
-                format!("Bearer {}", self.control.as_deref().unwrap_or_default()),
-            )
+            .header("Authorization", format!("Bearer {token}"))
             .send_json(body)
             .map(drop)
             .map_err(|e| status(&e.into()))

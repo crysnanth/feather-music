@@ -1,6 +1,10 @@
 # Feather Music para Windows
 
-A tela é feita em Slint, desenhada pelo processador, sem navegador. O som sai pelo [Spotify Soloist](https://developer.spotify.com/documentation/soloist), que roda como processo filho e é controlado por WebSocket local. Login, biblioteca, estado, bandeja e atualização usam os mesmos arquivos de `Feather/src`.
+A tela é feita em Slint, desenhada pelo processador, sem navegador. O som sai pelo [Spotify Soloist](https://developer.spotify.com/documentation/soloist), que roda como processo filho e é controlado por WebSocket local. Biblioteca, estado, bandeja, atualização e a base do login usam os mesmos arquivos de `Feather/src`.
+
+## Login
+
+Na primeira abertura, a pessoa vai ao navegador duas vezes: para criar a chave do Soloist e para dar uma só permissão ao Feather, que vale para as playlists, as curtidas e o controle. O login é salvo no Gerenciador de Credenciais sem perguntar. Os logins separados das versões até a 0.24 continuam valendo; se faltar algum, o Feather pede a permissão única.
 
 ## Soloist
 
