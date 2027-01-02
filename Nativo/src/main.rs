@@ -34,7 +34,7 @@ mod state;
 #[path = "../../Feather/src/tray.rs"]
 mod tray;
 #[path = "../../Feather/src/update.rs"]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 mod update;
 
 #[cfg(windows)]

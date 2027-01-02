@@ -4,7 +4,7 @@ use crate::covers::Covers;
 use crate::setup::{self, Step};
 use crate::soloist::{Event, NAME, Remote, Soloist};
 use crate::state::State;
-use crate::{FeatherWindow, Item, Result};
+use crate::{FeatherWindow, Item, Result, Update, update};
 use serde_json::{Value, json};
 use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
@@ -228,8 +228,6 @@ struct App {
     connected: Cell<bool>,
     // Espera a janela parar de se mover para guardar o lugar dela.
     settling: slint::Timer,
-    #[cfg(windows)]
-    updates: slint::Timer,
     #[cfg(windows)]
     announcement: RefCell<Option<crate::announce::Announcement>>,
     #[cfg(windows)]
@@ -1142,6 +1140,16 @@ impl App {
             app.window.set_on_top(!app.window.get_on_top());
             app.save_window();
         });
+        on!(on_download_update, |_app| if cfg!(feature = "demo") {
+            demo_download();
+        } else {
+            update::download(updated);
+        });
+        on!(on_restart, |app| {
+            update::reopen();
+            app.save_window();
+            drop(slint::quit_event_loop());
+        });
         on!(on_disconnect, |app| {
             app.save_window();
             drop(slint::quit_event_loop());
@@ -1168,6 +1176,65 @@ impl App {
             }
         });
     }
+}
+
+/// Mostra a etapa da atualização ao lado da versão.
+fn updated(status: update::Status) {
+    with(move |app| {
+        let window = &app.window;
+        window.set_update(match status {
+            update::Status::Current => Update::None,
+            update::Status::Available(version) => {
+                window.set_new_version(version.into());
+                Update::Available
+            }
+            update::Status::Downloading(percent) => {
+                let size = (20.0 * window.window().scale_factor()).round() as u32;
+                window.set_update_percent(percent.into());
+                window.set_update_ring(ring(percent, size));
+                Update::Downloading
+            }
+            update::Status::Failed => Update::Failed,
+            update::Status::Ready => Update::Ready,
+        });
+    });
+}
+
+/// Sem internet: o primeiro download falha no meio e o segundo termina.
+fn demo_download() {
+    static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let end = if FAILED.fetch_xor(true, Ordering::Relaxed) {
+        (100, update::Status::Ready)
+    } else {
+        (40, update::Status::Failed)
+    };
+    std::thread::spawn(move || {
+        for percent in 0..=end.0 {
+            updated(update::Status::Downloading(percent));
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        updated(end.1);
+    });
+}
+
+/// Círculo de progresso, que começa no topo e segue o relógio. O `Path` do Slint pediria mais bibliotecas.
+fn ring(percent: u8, size: u32) -> slint::Image {
+    let mut pixels = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(size, size);
+    let middle = size as f32 / 2.0;
+    let (radius, half) = (middle * 0.78, middle * 0.13);
+    for (i, pixel) in pixels.make_mut_slice().iter_mut().enumerate() {
+        let x = (i as u32 % size) as f32 + 0.5 - middle;
+        let y = (i as u32 / size) as f32 + 0.5 - middle;
+        let edge = (half + 0.5 - (x.hypot(y) - radius).abs()).clamp(0.0, 1.0);
+        let turn = (x.atan2(-y) / std::f32::consts::TAU).rem_euclid(1.0);
+        let [r, g, b] = if turn * 100.0 < percent.into() {
+            [0xa2, 0xe7, 0xc9]
+        } else {
+            [0x35, 0x49, 0x4d]
+        };
+        *pixel = slint::Rgba8Pixel::new(r, g, b, (edge * 255.0) as u8);
+    }
+    slint::Image::from_rgba8(pixels)
 }
 
 /// Com a janela aberta, confere se o lugar guardado ainda está em um monitor.
@@ -1241,8 +1308,6 @@ pub fn run() -> Result<()> {
         connected: Cell::default(),
         settling: slint::Timer::default(),
         #[cfg(windows)]
-        updates: slint::Timer::default(),
-        #[cfg(windows)]
         announcement: RefCell::default(),
         #[cfg(windows)]
         media: std::cell::OnceCell::new(),
@@ -1271,20 +1336,10 @@ pub fn run() -> Result<()> {
     }
     app.window.set_device(NAME.into());
     app.window.set_version(env!("CARGO_PKG_VERSION").into());
-    #[cfg(windows)]
-    {
-        crate::update::start();
-        app.updates
-            .start(slint::TimerMode::Repeated, Duration::from_secs(60), || {
-                if let (Some(app), Some(version)) =
-                    (APP.with_borrow(Clone::clone), crate::update::ready())
-                {
-                    app.window.set_update(
-                        format!("Versão {version} pronta. Será instalada ao fechar.").into(),
-                    );
-                    app.updates.stop();
-                }
-            });
+    if cfg!(feature = "demo") {
+        updated(update::Status::Available("9.9.9".into()));
+    } else if update::installed() {
+        update::watch(env!("CARGO_PKG_VERSION"), updated);
     }
     #[cfg(windows)]
     let tray = crate::tray::Tray::new();
